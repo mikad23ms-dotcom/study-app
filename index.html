@@ -892,6 +892,7 @@
                         <h3 style="color: #fff; margin: 0 0 6px;">جاري صياغة خطة التحضير ونواتج التعلم بالـ AI...</h3>
                         <p style="color: var(--text-muted); font-size: 0.88rem; margin: 0;">يتم الآن اختيار أفضل تمهيد مشوق وأمثلة واقعية وفق أحدث معايير الوزارة.</p>
                     </div>
+                    <div id="tlesson-error-box" role="alert" style="display: none; margin: 16px 0; padding: 18px; border-radius: 14px; background: rgba(239, 68, 68, 0.12); border: 1.5px solid #ef4444; text-align: right;"></div>
 
                     <!-- Lesson Plan Result Container -->
                     <div id="tlesson-result-container" style="display: none; margin-top: 20px; animation: slideUpGlow 0.3s ease;">
@@ -1946,7 +1947,7 @@
                     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; flex-wrap: wrap; gap: 10px; background: rgba(46, 213, 115, 0.08); border: 1px solid rgba(46, 213, 115, 0.25); border-radius: 10px; padding: 10px 14px;">
                         <div style="display: flex; align-items: center; gap: 8px;">
                             <span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #2ed573; box-shadow: 0 0 8px #2ed573;"></span>
-                            <span style="font-size: 0.86rem; color: #2ed573; font-weight: 700;">الذكاء الاصطناعي نشط ويعمل مجاناً 100% بدون أي إعدادات!</span>
+                            <span id="ai-server-status-text" style="font-size: 0.86rem; color: #2ed573; font-weight: 700;">الأدوات الذكية تعمل حالياً على سيرفر التطبيق</span>
                         </div>
                         <button type="button" class="btn btn-sm" onclick="toggleApiSettingsBox()" style="background: transparent; border: 1px dashed var(--border-color); color: var(--text-muted); font-size: 0.8rem; padding: 4px 10px; border-radius: 8px; cursor: pointer;">
                             <i class="fa-solid fa-sliders"></i> إعدادات متقدمة (API اختياري)
@@ -1957,7 +1958,7 @@
                     <div id="api-key-alert" style="display: none; background: var(--card-bg); padding: 20px; border-radius: 12px; margin-bottom: 20px; border: 1px solid var(--border-color);">
                         <h3 style="margin-top:0; color:var(--primary-color);">إعدادات الذكاء الاصطناعي المتقدمة 🤖</h3>
                         <p style="font-size: 0.9rem; color: var(--text-muted); margin-bottom: 15px;">
-                            النظام يعمل تلقائياً وبشكل مجاني تماماً. إذا كنت ترغب في ربط مفتاحك الخاص من Google أو Groq للحصول على مزيد من الميزات المتقدمة، يمكنك إدخاله هنا:
+                            الأدوات النصية تعمل حالياً على سيرفر التطبيق. إذا كنت ترغب في ربط مفتاحك الشخصي من Google Gemini أو Groq (أو لتحليل الصور والتسجيلات الصوتية مباشرة)، يمكنك إدخاله هنا:
                         </p>
                 
                         <label style="display:block; margin-bottom:5px; color:var(--text-main);">المحرك المفضل:</label>
