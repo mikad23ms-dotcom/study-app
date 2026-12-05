@@ -81,7 +81,7 @@
         <div style="max-width: 600px; padding: 40px; border-radius: 15px; background: rgba(0, 229, 255, 0.05); border: 1px solid var(--primary-color); box-shadow: 0 10px 30px rgba(0,0,0,0.1);">
             <i class="fa-solid fa-quote-right" style="font-size: 3rem; color: var(--primary-color); margin-top: 20px; bottom: auto; opacity: 0.5;"></i>
             <h2 id="quote-text" style="font-size: 1.8rem; line-height: 1.6; margin-bottom: 30px; font-weight: 500; color: var(--text-main);">...</h2>
-            <button class="btn btn-primary btn-large" style="width: 100%; font-size: 1.2rem; padding: 15px;" onclick="document.getElementById('welcome-quote-overlay').style.display='none'">يلا نبدأ المذاكرة 💪</button>
+            <button class="btn btn-primary btn-large" style="width: 100%; font-size: 1.2rem; padding: 15px;" onclick="closeWelcomeQuoteOverlay()">يلا نبدأ المذاكرة 💪</button>
         </div>
     </div>
 
@@ -192,6 +192,9 @@
                         <label style="cursor:pointer; display:flex; align-items:center; gap:8px;"><input type="checkbox" class="t-stage-cb" value="لغات وتجريبي"> لغات وتجريبي</label>
                         <label style="cursor:pointer; display:flex; align-items:center; gap:8px; grid-column: 1/-1;"><input type="checkbox" class="t-stage-cb" value="تأسيس أطفال"> تأسيس أطفال</label>
                     </div>
+                    <p style="margin: -6px 0 14px; font-size: 0.84rem; color: #00e5ff; font-weight: 600;">
+                        <i class="fa-solid fa-lightbulb" style="margin-left: 5px;"></i>تقدري تضيفي طلاب وامتحانات لأي صف من جوه
+                    </p>
                 </div>
                 
                 <div id="student-fields">
@@ -665,7 +668,7 @@
                         </div>
                         <div>
                             <label style="display: block; font-size: 0.84rem; color: var(--text-muted); margin-bottom: 5px;">المرحلة والصف الدراسي:</label>
-                            <select id="texam-stage" class="search-input" style="width: 100%;">
+                            <select id="texam-stage" class="search-input" style="width: 100%;" onchange="this.dataset.userChanged='1'">
                                 <option value="الصف الثالث الثانوي">الصف الثالث الثانوي (ثانوية عامة)</option>
                                 <option value="الصف الثاني الثانوي">الصف الثاني الثانوي</option>
                                 <option value="الصف الأول الثانوي">الصف الأول الثانوي</option>
@@ -739,6 +742,9 @@
                     <h3 style="color: #fff; margin: 0 0 6px;">جاري صياغة الامتحان وتنسيق نموذج الإجابة...</h3>
                     <p style="color: var(--text-muted); font-size: 0.88rem; margin: 0;">يتم الآن اختيار أفضل الأسئلة المتدرجة وفق نواتج التعلم للدرس.</p>
                 </div>
+
+                <!-- Missing Key / Generation Error Container -->
+                <div id="texam-error-box" style="display: none; background: rgba(239, 68, 68, 0.12); border: 1.5px solid #ef4444; border-radius: 16px; padding: 20px; margin-bottom: 20px; text-align: right;"></div>
 
                 <!-- Exam Result & Printable Preview Container -->
                 <div id="texam-result-container" style="display: none; animation: slideUpGlow 0.3s ease;">
@@ -836,7 +842,7 @@
                         </div>
                         <div>
                             <label style="display: block; font-size: 0.84rem; color: var(--text-muted); margin-bottom: 5px;">الصف الدراسي:</label>
-                            <select id="tlesson-stage" class="search-input" style="width: 100%;">
+                            <select id="tlesson-stage" class="search-input" style="width: 100%;" onchange="this.dataset.userChanged='1'">
                                 <option value="الصف الثالث الثانوي">الصف الثالث الثانوي</option>
                                 <option value="الصف الثاني الثانوي">الصف الثاني الثانوي</option>
                                 <option value="الصف الأول الثانوي">الصف الأول الثانوي</option>
@@ -5569,7 +5575,7 @@
     <!-- 4. Teacher Master Visual Guide Modal ("دليل المعلم الشامل في دقيقة") -->
     <div id="teacher-guide-modal" class="modal">
         <div class="modal-content" style="max-width: 680px; max-height: 90vh; overflow-y: auto; padding: 25px; border-radius: 20px; border: 2px solid #ffa502; background: var(--card-bg);">
-            <span class="close" onclick="closeModal('teacher-guide-modal')">&times;</span>
+            <span class="close" onclick="closeTeacherGuideModal()">&times;</span>
             <div style="text-align: center; margin-bottom: 22px;">
                 <div style="font-size: 2.8rem; margin-bottom: 8px;">👨‍🏫✨</div>
                 <h2 id="teacher-guide-title" style="color: #ffa502; margin: 0 0 6px 0; font-family: 'Tajawal', sans-serif; font-size: 1.55rem;">
@@ -5822,7 +5828,7 @@
                 </select>
 
                 <label style="display: block; font-size: 0.84rem; color: var(--text-muted); margin-bottom: 4px;">الصف الدراسي (السنة الدراسية):</label>
-                <select id="tsched-stage" class="search-input" style="width: 100%; margin-bottom: 10px;">
+                <select id="tsched-stage" class="search-input" style="width: 100%; margin-bottom: 10px;" onchange="this.dataset.userChanged='1'">
                     <option value="الصف الثالث الثانوي">الصف الثالث الثانوي (ثانوية عامة)</option>
                     <option value="الصف الثاني الثانوي">الصف الثاني الثانوي</option>
                     <option value="الصف الأول الثانوي">الصف الأول الثانوي</option>
@@ -5842,12 +5848,12 @@
 
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                     <div>
-                        <label style="display: block; font-size: 0.84rem; color: var(--text-muted); margin-bottom: 4px;">وقت البدء:</label>
-                        <input type="text" id="tsched-start-time" class="search-input" placeholder="مثال: 5:00 م" value="5:00 م" style="width: 100%;">
+                        <label for="tsched-start-time" style="display: block; font-size: 0.84rem; color: var(--text-muted); margin-bottom: 4px;">وقت البدء:</label>
+                        <input type="time" id="tsched-start-time" class="search-input" value="17:00" required style="width: 100%;">
                     </div>
                     <div>
-                        <label style="display: block; font-size: 0.84rem; color: var(--text-muted); margin-bottom: 4px;">وقت الانتهاء:</label>
-                        <input type="text" id="tsched-end-time" class="search-input" placeholder="مثال: 7:00 م" value="7:00 م" style="width: 100%;">
+                        <label for="tsched-end-time" style="display: block; font-size: 0.84rem; color: var(--text-muted); margin-bottom: 4px;">وقت الانتهاء:</label>
+                        <input type="time" id="tsched-end-time" class="search-input" value="19:00" required style="width: 100%;">
                     </div>
                 </div>
             </div>
@@ -6069,6 +6075,36 @@
             </div>
         </div>
     </div>
+    <!-- Teacher Code Welcome Screen Modal (Shown Right After Teacher Registration) -->
+    <div id="teacher-code-welcome-modal" class="modal" style="z-index: 10002;">
+        <div class="modal-content" style="max-width: 480px; padding: 28px 24px; border-radius: 22px; border: 2px solid #ffa502; background: var(--card-bg); text-align: center;">
+            <span class="close" onclick="finishTeacherOnboardingCodeModal()">&times;</span>
+            <div style="font-size: 2.8rem; margin-bottom: 8px;">👨‍🏫🔑</div>
+            <h2 style="color: #ffa502; margin: 0 0 8px 0; font-family: 'Tajawal', sans-serif; font-size: 1.45rem;">
+                أهلاً بك يا أستاذ <span id="welcome-teacher-name"></span>!
+            </h2>
+            <p style="color: var(--text-muted); font-size: 0.92rem; margin: 0 0 18px 0; line-height: 1.6;">
+                تم إنشاء حسابك بنجاح. هذا هو كود المعلم الخاص بك لتوزيعه على طلابك حتى ينضموا لحسابك وتصلهم اختباراتك:
+            </p>
+            <div style="background: rgba(255, 165, 2, 0.12); border: 2px dashed #ffa502; border-radius: 16px; padding: 18px; margin-bottom: 16px;">
+                <span style="display: block; font-size: 0.82rem; color: #ffa502; margin-bottom: 6px; font-weight: 700;">كود المعلم الخاص بك</span>
+                <strong id="welcome-teacher-code-text" style="font-size: 2rem; color: #fff; letter-spacing: 2px; font-family: monospace;">T-0000</strong>
+                <div id="welcome-code-copied-msg" style="display: none; color: #2ed573; font-size: 0.85rem; font-weight: 700; margin-top: 8px;">✅ تم نسخ الكود بنجاح!</div>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px;">
+                <button type="button" onclick="copyTeacherCodeFromWelcome()" class="btn" style="background: rgba(0, 229, 255, 0.16); color: #00e5ff; border: 1.5px solid #00e5ff; font-weight: 800; padding: 11px 12px; border-radius: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                    <i class="fa-regular fa-copy"></i> نسخ الكود
+                </button>
+                <button type="button" onclick="shareTeacherCodeOnWhatsApp()" class="btn" style="background: #25d366; color: #020d1a; border: none; font-weight: 800; padding: 11px 12px; border-radius: 12px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                    <i class="fa-brands fa-whatsapp"></i> مشاركة على واتساب
+                </button>
+            </div>
+            <button type="button" onclick="finishTeacherOnboardingCodeModal()" class="btn btn-primary btn-large" style="width: 100%; background: linear-gradient(135deg, #ffa502, #e67e22); color: #020d1a; font-weight: 900; border-radius: 12px;">
+                دخول إلى لوحة المعلم 🚀
+            </button>
+        </div>
+    </div>
+
     <!-- ============================================== -->
     <!-- INTERACTIVE SPOTLIGHT TOUR ENGINE OVERLAY -->
     <!-- ============================================== -->

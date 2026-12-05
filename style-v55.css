@@ -3319,6 +3319,48 @@ body[data-theme="dark"]::after {
     box-shadow: 0 4px 15px rgba(255, 165, 2, 0.35);
 }
 
+@media (max-width: 900px) {
+    #teacher-dashboard .teacher-tabs-bar {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        overflow-x: visible;
+        padding-bottom: 4px;
+        border-bottom: none;
+    }
+
+    #teacher-dashboard .teacher-tabs-bar .teacher-tab-btn {
+        width: 100%;
+        min-height: 64px;
+        padding: 12px 10px;
+        white-space: normal;
+        flex-direction: column;
+        justify-content: center;
+        text-align: center;
+        gap: 6px;
+        font-size: 0.9rem;
+        line-height: 1.35;
+        border-radius: 14px;
+    }
+
+    #teacher-dashboard .teacher-tabs-bar .teacher-tab-btn i {
+        font-size: 1.25rem;
+    }
+
+    #teacher-dashboard .teacher-tabs-bar .teacher-tab-btn:last-child:nth-child(odd) {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        min-height: 54px;
+    }
+}
+
+input[type="time"] {
+    color-scheme: light;
+}
+[data-theme="dark"] input[type="time"] {
+    color-scheme: dark;
+}
+
 .teacher-pane {
     display: none;
     animation: fadeIn 0.3s ease;
