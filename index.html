@@ -20,10 +20,10 @@
     <!-- FontAwesome for icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700&display=swap" rel="stylesheet">
-    <!-- Marked for Markdown Parsing -->
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <!-- Mermaid for Mind Maps -->
-    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <!-- Marked for Markdown Parsing (Pinned Version) -->
+    <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/marked.min.js"></script>
+    <!-- Mermaid for Mind Maps (Pinned Version) -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js"></script>
     <!-- PDF.js for reading PDF files -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -35,6 +35,7 @@
     
     <!-- Firebase Libraries -->
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
     
     <!-- Anti-Theft Script -->
@@ -351,7 +352,7 @@
                     <li onclick="openWhatsNew()" style="cursor: pointer; background: rgba(0, 229, 255, 0.08); border-radius: 8px; margin-top: 5px;"><i class="fa-solid fa-bullhorn" style="color: #00e5ff;"></i> مميزات التحديث الجديد</li>
                     <li onclick="openDataTransferModal()" style="cursor: pointer; background: rgba(46, 213, 115, 0.1); border-radius: 8px; margin-top: 5px;"><i class="fa-solid fa-arrows-rotate" style="color: #2ed573;"></i> نقل ونسخ البيانات</li>
                     <li onclick="installPwaApp(); toggleSidebar();" style="cursor: pointer; background: rgba(0, 229, 255, 0.12); border-radius: 8px; margin-top: 5px; border: 1px solid rgba(0, 229, 255, 0.3);"><i class="fa-solid fa-mobile-screen-button" style="color: #00e5ff;"></i> تثبيت التطبيق على هاتفك (آمن 100%)</li>
-                    <li data-page="admin" id="nav-admin" style="display:none;"></li>
+                    <li data-page="admin" id="nav-admin" style="display:none;"><i class="fa-solid fa-shield-halved" style="color: #00e5ff;"></i> لوحة الإدارة</li>
                 </div>
             </ul>
 
@@ -373,7 +374,7 @@
                     <i class="fa-solid fa-right-from-bracket"></i> تبديل الحساب
                 </button>
                 <div class="developer-credit" style="margin-top: 15px; text-align: center; font-size: 0.85rem; color: var(--text-muted); padding: 10px; background: var(--bg-color); border-radius: 8px; border: 1px solid var(--border-color); user-select: none;">
-                    <i class="fa-solid fa-code"></i> Developer: <strong style="color: var(--primary-color); font-size: 1rem; cursor: pointer;" id="secret-admin-btn">Eng. Malak Adel Abdelhamid</strong>
+                    <i class="fa-solid fa-code"></i> Developer: <strong style="color: var(--primary-color); font-size: 1rem;" id="secret-admin-btn">Eng. Malak Adel Abdelhamid</strong>
                     <div style="margin-top: 5px; font-size: 0.75rem;"><i class="fa-regular fa-copyright"></i> 2026 All Rights Reserved</div>
                 </div>
             </div>
@@ -3064,6 +3065,36 @@
                     <button onclick="testNotification()" style="background: linear-gradient(135deg, #feca57, #ff9f43); color: #333; border: none; padding: 1rem; border-radius: 12px; font-size: 1.1rem; font-weight: bold; cursor: pointer; display: flex; justify-content: center; align-items: center; gap: 0.5rem; width: 100%; transition: transform 0.3s;">
                         <i class="fa-solid fa-bell"></i> جرب الإشعارات
                     </button>
+
+                    <!-- Cloud Backup & Restore -->
+                    <div style="background: var(--card-bg); padding: 1.5rem; border-radius: 15px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); border: 1px solid rgba(0, 229, 255, 0.25); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <div style="flex: 1; min-width: 200px;">
+                            <h3 style="color: var(--primary-color); margin: 0 0 0.5rem 0; font-size: 1.1rem;">
+                                <i class="fa-solid fa-cloud-arrow-down" style="color: #00e5ff;"></i> استرجاع البيانات من السحابة
+                            </h3>
+                            <p style="color: var(--text-main); margin: 0; font-size: 0.88rem; opacity: 0.85;">
+                                استرجع بيانات ملفك ونقاطك من السحابة وادمجها مع بيانات جهازك الحالي بأمان (لا يشمل مفاتيح الـ AI المحلية).
+                            </p>
+                        </div>
+                        <button type="button" onclick="restoreFromCloud()" class="btn btn-primary" style="padding: 10px 16px; border-radius: 10px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 6px; white-space: nowrap;">
+                            <i class="fa-solid fa-cloud-arrow-down"></i> استرجاع من السحابة
+                        </button>
+                    </div>
+
+                    <!-- Owner Admin Portal (Firebase Auth Protected) -->
+                    <div style="background: var(--card-bg); padding: 1.2rem 1.5rem; border-radius: 15px; border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <div style="flex: 1; min-width: 180px;">
+                            <h3 style="color: var(--text-muted); margin: 0 0 0.3rem 0; font-size: 0.98rem;">
+                                <i class="fa-solid fa-shield-halved" style="color: #00e5ff;"></i> دخول الإدارة (للمالكة)
+                            </h3>
+                            <p style="color: var(--text-muted); margin: 0; font-size: 0.82rem;">
+                                محمي بتسجيل الدخول الرسمي عبر Firebase Authentication.
+                            </p>
+                        </div>
+                        <button type="button" onclick="openAdminAuth()" class="btn" style="background: rgba(0, 229, 255, 0.12); color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.35); padding: 8px 14px; border-radius: 10px; font-size: 0.86rem; font-weight: bold; cursor: pointer;">
+                            <i class="fa-solid fa-right-to-bracket"></i> دخول الإدارة
+                        </button>
+                    </div>
                 </div>
 
                 <style>
@@ -3995,7 +4026,7 @@
         <!-- Site Footer at End of Page -->
         <footer class="site-footer" style="text-align: center; padding: 25px 15px 95px; color: var(--text-muted); font-size: 0.88rem; display: flex; align-items: center; justify-content: center; gap: 8px; user-select: none;">
             <i class="fa-solid fa-code" style="color: var(--primary-color);"></i>
-            <span id="secret-watermark-btn" style="cursor: pointer;">Developed by <strong style="color: var(--primary-color);">Eng. Malak Adel Abdelhamid</strong> © 2026</span>
+            <span id="secret-watermark-btn">Developed by <strong style="color: var(--primary-color);">Eng. Malak Adel Abdelhamid</strong> © 2026</span>
         </footer>
 
     </main>
@@ -4277,6 +4308,33 @@
         </div>
     </div>
 
+    <!-- Admin Firebase Authentication Modal (Owner Only) -->
+    <div id="admin-login-modal" class="modal" style="display: none; position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: rgba(0,0,0,0.85); z-index: 10002; justify-content: center; align-items: center; backdrop-filter: blur(6px); padding: 15px;">
+        <div class="modal-content" style="background: var(--card-bg); border: 1.5px solid #00e5ff; border-radius: 18px; max-width: 420px; width: 95%; padding: 25px; text-align: right;">
+            <span class="close" onclick="closeModal('admin-login-modal')">&times;</span>
+            <h2 style="color: #00e5ff; margin: 0 0 8px 0; font-size: 1.25rem; display: flex; align-items: center; gap: 8px;">
+                <i class="fa-solid fa-shield-halved"></i> دخول لوحة الإدارة
+            </h2>
+            <p style="color: var(--text-muted); font-size: 0.88rem; margin: 0 0 16px 0; line-height: 1.5;">
+                سجّلي الدخول بحساب المالكة المُعتمد في Firebase Authentication للوصول إلى لوحة الإدارة.
+            </p>
+            <form id="admin-login-form" onsubmit="submitAdminFirebaseLogin(event)" style="display: flex; flex-direction: column; gap: 12px;">
+                <div>
+                    <label style="display: block; margin-bottom: 5px; font-size: 0.85rem; color: var(--text-muted);">البريد الإلكتروني:</label>
+                    <input type="email" id="admin-auth-email" class="search-input" required placeholder="owner@example.com" style="width: 100%; box-sizing: border-box;" dir="ltr">
+                </div>
+                <div>
+                    <label style="display: block; margin-bottom: 5px; font-size: 0.85rem; color: var(--text-muted);">كلمة المرور:</label>
+                    <input type="password" id="admin-auth-password" class="search-input" required placeholder="••••••••" style="width: 100%; box-sizing: border-box;" dir="ltr">
+                </div>
+                <div id="admin-auth-error" style="display: none; background: rgba(239, 68, 68, 0.15); border: 1px solid #ef4444; color: #fca5a5; padding: 8px 12px; border-radius: 8px; font-size: 0.84rem;"></div>
+                <button type="submit" id="admin-auth-submit-btn" class="btn btn-primary" style="width: 100%; padding: 11px; font-weight: bold;">
+                    <i class="fa-solid fa-lock-open"></i> تسجيل الدخول
+                </button>
+            </form>
+        </div>
+    </div>
+
     <!-- Firebase Comments Integration -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
@@ -4291,6 +4349,16 @@
             messagingSenderId: "978388176644",
             appId: "1:978388176644:web:bff410bb3027427312ca51",
             measurementId: "G-PVQQ77351J"
+        };
+
+        const escapeHtml = (str) => {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
         };
 
         try {
@@ -4336,9 +4404,9 @@
                         div.className = 'comment-card';
                         div.style.animationDelay = `${delay}s`;
                         
-                        // Sanitize text
-                        const safeName = comment.name ? comment.name.replace(/</g, "&lt;") : "طالب/طالبة";
-                        const safeText = comment.text ? comment.text.replace(/</g, "&lt;") : "";
+                        // Sanitize text with full HTML escaping
+                        const safeName = escapeHtml(comment.name || "طالب/طالبة");
+                        const safeText = escapeHtml(comment.text || "");
                         
                         let dateString = "الآن";
                         if (comment.timestamp) {
@@ -4366,7 +4434,7 @@
                         div.innerHTML = `
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
                                 <strong style="color: var(--primary-color); font-size: 1.1rem;"><i class="fa-solid fa-user-graduate"></i> ${safeName}</strong>
-                                <span style="color: #888; font-size: 0.85rem;">${dateString}</span>
+                                <span style="color: #888; font-size: 0.85rem;">${escapeHtml(dateString)}</span>
                             </div>
                             <p style="margin: 0; color: var(--text-main); line-height: 1.6;">${safeText}</p>
                         `;
@@ -4502,6 +4570,13 @@
                     <i class="fa-solid fa-wand-magic-sparkles"></i>
                     <span>استعادة وتطبيق بياناتي الآن 🚀</span>
                 </button>
+                <button class="btn" onclick="restoreFromCloud()" style="width: 100%; margin-top: 10px; background: rgba(0, 229, 255, 0.12); border: 1px solid rgba(0, 229, 255, 0.4); color: #00e5ff; font-weight: 700; padding: 10px; border-radius: 12px; font-size: 0.92rem; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;">
+                    <i class="fa-solid fa-cloud-arrow-down"></i>
+                    <span>استرجاع بياناتي من السحابة ☁️</span>
+                </button>
+                <p style="color: var(--text-muted); font-size: 0.78rem; margin: 10px 0 0 0; line-height: 1.4;">
+                    🔒 لحماية خصوصيتك: يتم استثناء مفاتيح Gemini و Groq من التصدير والاستيراد تلقائياً.
+                </p>
             </div>
 
             <button onclick="closeDataTransferModal()" class="btn" style="width: 100%; background: transparent; color: var(--text-muted); border: 1px solid var(--border-color); padding: 8px; border-radius: 10px; margin-top: 15px; font-size: 0.88rem; cursor: pointer;">
@@ -4667,7 +4742,7 @@
                     <i class="fa-solid fa-mobile-screen-button"></i>
                     <span>تثبيت فوري على شاشة الهاتف (آمن 100% بدون تحميل ملفات) 📲</span>
                 </button>
-                <a id="whats-new-download-btn" href="study-app.apk" download="study-app.apk" onclick="showInstallGuide()" class="btn" style="background: linear-gradient(135deg, #00e5ff, #0088ff); color: #031024 !important; font-weight: 800; font-size: 1.05rem; padding: 13px; border-radius: 12px; text-decoration: none; text-align: center; box-shadow: 0 4px 18px rgba(0, 229, 255, 0.4); display: flex; align-items: center; justify-content: center; gap: 8px;">
+                <a id="whats-new-download-btn" href="https://github.com/mikad23ms-dotcom/study-app/releases/latest/download/study-app.apk" target="_blank" rel="noopener noreferrer" onclick="showInstallGuide()" class="btn" style="background: linear-gradient(135deg, #00e5ff, #0088ff); color: #031024 !important; font-weight: 800; font-size: 1.05rem; padding: 13px; border-radius: 12px; text-decoration: none; text-align: center; box-shadow: 0 4px 18px rgba(0, 229, 255, 0.4); display: flex; align-items: center; justify-content: center; gap: 8px;">
                     <i class="fa-solid fa-download"></i>
                     <span>تحميل تطبيق الأندرويد الرسمي (APK) الآن</span>
                 </a>

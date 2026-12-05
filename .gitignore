@@ -1,0 +1,9 @@
+# Build outputs & local installers (host APK binaries under GitHub Releases)
+output/
+Releases/
+*.apk
+node_modules/
+node.zip
+node2.zip
+nodejs.msi
+.gradle/
