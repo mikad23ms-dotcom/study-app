@@ -119,7 +119,7 @@ body { height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
 .theme-btn { width: 100%; background: transparent; border: 1px solid var(--border-color); color: var(--text-main); padding: 10px; border-radius: 8px; cursor: pointer; font-weight: 600; display: flex; justify-content: center; align-items: center; gap: 8px; transition: 0.3s; }
 .theme-btn:hover { background: var(--bg-color); }
 
-.main-content { flex: 1; padding: 30px; overflow-y: auto; }
+.main-content { flex: 1; min-width: 0; max-width: 100%; padding: 30px; overflow-y: auto; }
 .page { display: none; animation: fadeIn 0.4s ease; }
 .page.active-page { display: block; }
 
@@ -3361,6 +3361,43 @@ input[type="time"] {
     color-scheme: dark;
 }
 
+/* Teacher Mobile & Desktop Welcome Heading */
+#teacher-dashboard header h1.teacher-welcome-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin: 0 0 8px 0;
+    font-size: clamp(1.25rem, 1.05rem + 1.2vw, 1.8rem);
+    line-height: 1.75;
+    color: #ffffff;
+    background: none;
+    -webkit-background-clip: border-box;
+    -webkit-text-fill-color: currentColor;
+}
+#teacher-dashboard header h1.teacher-welcome-title .teacher-welcome-greeting {
+    display: inline-block;
+    margin-inline-end: 2px;
+}
+#teacher-dashboard header h1.teacher-welcome-title .teacher-welcome-name {
+    color: #ffa502;
+    background: rgba(255, 165, 2, 0.14);
+    border: 1px solid rgba(255, 165, 2, 0.35);
+    padding: 3px 14px;
+    border-radius: 12px;
+    display: inline-block;
+    line-height: 1.5;
+}
+@media (max-width: 600px) {
+    #teacher-dashboard header {
+        gap: 14px !important;
+    }
+    #teacher-dashboard header h1.teacher-welcome-title {
+        gap: 10px 14px;
+        line-height: 1.85;
+    }
+}
+
 .teacher-pane {
     display: none;
     animation: fadeIn 0.3s ease;
@@ -4665,6 +4702,9 @@ div[id^="dmermaid"],
     padding: 16px 20px;
     margin-bottom: 1.5rem;
     box-shadow: 0 4px 25px rgba(0, 229, 255, 0.12);
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 .journey-header {
     display: flex;
@@ -4675,6 +4715,11 @@ div[id^="dmermaid"],
     margin-bottom: 14px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     padding-bottom: 10px;
+    max-width: 100%;
+}
+.journey-title-group {
+    min-width: 0;
+    flex: 1 1 220px;
 }
 .journey-badge {
     display: inline-block;
@@ -4735,8 +4780,11 @@ div[id^="dmermaid"],
 }
 .journey-steps-grid {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 12px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 .journey-step-item {
     background: rgba(255, 255, 255, 0.03);
@@ -4750,6 +4798,10 @@ div[id^="dmermaid"],
     position: relative;
     transition: all 0.25s ease;
     user-select: none;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 .journey-step-item:hover {
     transform: translateY(-2px);
@@ -4816,18 +4868,27 @@ div[id^="dmermaid"],
 .journey-step-arrow {
     color: rgba(255, 255, 255, 0.25);
     font-size: 0.8rem;
+    flex-shrink: 0;
     transition: transform 0.2s;
 }
 .journey-step-item:hover .journey-step-arrow {
     color: #00e5ff;
     transform: translateX(-3px);
 }
-@media (max-width: 768px) {
+@media (max-width: 960px) {
+    .student-journey-card {
+        padding: 14px;
+    }
     .journey-steps-grid {
-        grid-template-columns: 1fr;
-        gap: 8px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
     }
     .journey-step-item {
         padding: 10px 12px;
+    }
+    .journey-step-name,
+    .journey-step-hint {
+        white-space: normal;
+        overflow-wrap: anywhere;
     }
 }

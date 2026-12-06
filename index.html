@@ -428,10 +428,12 @@
             <!-- Teacher Header -->
             <header style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 1.5rem;">
                 <div>
-                    <h1 style="margin: 0; font-size: 1.8rem; display: flex; align-items: center; gap: 8px; color: #fff;">
-                        مرحباً بك يا <span id="teacher-display-name" style="color: #ffa502;">أستاذنا</span>! 👨‍🏫
+                    <h1 class="teacher-welcome-title">
+                        <span class="teacher-welcome-greeting">مرحباً بك يا</span>
+                        <span id="teacher-display-name" class="teacher-welcome-name">أستاذنا</span>
+                        <span aria-hidden="true">! 👨‍🏫</span>
                     </h1>
-                    <p id="teacher-sub-title" style="margin: 4px 0 0; color: var(--text-muted); font-size: 0.92rem;">
+                    <p id="teacher-sub-title" style="margin: 6px 0 0; color: var(--text-muted); font-size: 0.92rem;">
                         منصة المعلم الذكية: صانع الامتحانات بالـ AI، دفتر السنتر، وإرسال التقارير لأولياء الأمور
                     </p>
                 </div>
@@ -2520,7 +2522,7 @@
                         </select>
                     </div>
                     
-                    <button class="btn btn-primary" onclick="generateQuiz()" style="width:100%; font-size:1.1rem;">
+                    <button id="btn-generate-quiz" class="btn btn-primary" onclick="generateQuiz()" style="width:100%; font-size:1.1rem;">
                         <i class="fa-solid fa-wand-magic-sparkles"></i> ولّد الأسئلة الآن!
                     </button>
                     
@@ -2528,6 +2530,8 @@
                         <i class="fa-solid fa-spinner fa-spin fa-3x" style="color:var(--primary-color);"></i>
                         <p style="margin-top:15px;">جاري تجهيز الأسئلة...</p>
                     </div>
+
+                    <div id="quiz-error" role="alert" style="display:none; margin-top:20px;"></div>
                     
                     <div id="quiz-container" style="display:none; margin-top:20px;"></div>
                     
