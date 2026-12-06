@@ -3379,6 +3379,14 @@ input[type="time"] {
     display: inline-block;
     margin-inline-end: 2px;
 }
+#teacher-dashboard header h1.teacher-welcome-title .teacher-welcome-name-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    white-space: nowrap;
+}
 #teacher-dashboard header h1.teacher-welcome-title .teacher-welcome-name {
     color: #ffa502;
     background: rgba(255, 165, 2, 0.14);
@@ -3387,6 +3395,14 @@ input[type="time"] {
     border-radius: 12px;
     display: inline-block;
     line-height: 1.5;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: break-word;
+}
+#teacher-dashboard header h1.teacher-welcome-title .teacher-welcome-bang {
+    display: inline-block;
+    flex-shrink: 0;
+    white-space: nowrap;
 }
 @media (max-width: 600px) {
     #teacher-dashboard header {
@@ -3418,6 +3434,204 @@ input[type="time"] {
     position: relative;
     font-family: 'Tajawal', sans-serif;
     line-height: 1.8;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow-x: clip;
+    overflow-wrap: break-word;
+}
+.exam-sheet-header {
+    border-bottom: 2px solid #000;
+    padding-bottom: 12px;
+    margin-bottom: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 18px;
+    width: 100%;
+    box-sizing: border-box;
+    font-family: 'Tajawal', sans-serif;
+}
+.exam-sheet-col {
+    flex: 1 1 180px;
+    min-width: 0;
+}
+.exam-sheet-col-left {
+    flex: 1 1 200px;
+}
+.exam-sheet-title-badge {
+    font-size: 1.35rem;
+    font-weight: 900;
+    border: 2px solid #000;
+    padding: 4px 18px;
+    border-radius: 8px;
+    display: inline-block;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+.exam-student-info-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    background: #f1f5f9;
+    padding: 10px 14px;
+    border: 1px dashed #64748b;
+    border-radius: 6px;
+    margin-bottom: 20px;
+    font-size: 0.95rem;
+    font-weight: bold;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+.exam-info-field {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    min-width: 0;
+    max-width: 100%;
+    flex: 1 1 auto;
+}
+.exam-info-field-wide {
+    flex: 2 1 210px;
+}
+.exam-fill-blank {
+    display: inline-block;
+    flex: 1 1 60px;
+    min-width: 40px;
+    border-bottom: 1.5px dotted #475569;
+    height: 1.1em;
+}
+.exam-fill-blank-sm {
+    min-width: 48px;
+    max-width: 90px;
+}
+.exam-fill-blank-xs {
+    min-width: 34px;
+    max-width: 55px;
+    flex: 0 1 44px;
+}
+.exam-sheet-footer {
+    border-top: 2px solid #000;
+    margin-top: 30px;
+    padding-top: 10px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    font-size: 0.88rem;
+    font-weight: bold;
+    width: 100%;
+    box-sizing: border-box;
+}
+#printable-exam-sheet table,
+#printable-lesson-sheet table {
+    width: 100%;
+    max-width: 100%;
+    border-collapse: collapse;
+    table-layout: auto;
+}
+#printable-exam-sheet th,
+#printable-exam-sheet td,
+#printable-lesson-sheet th,
+#printable-lesson-sheet td {
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+#exam-questions-content,
+#exam-model-answer-content {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: break-word;
+}
+
+/* AI Schedule & Backlog Result Card Headers */
+.ai-result-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 16px;
+    padding: 16px 20px;
+    width: 100%;
+    box-sizing: border-box;
+}
+.ai-result-card-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 220px;
+}
+.ai-result-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+    #printable-exam-sheet,
+    #printable-lesson-sheet {
+        padding: 16px 14px !important;
+    }
+    .exam-watermark {
+        font-size: clamp(1.6rem, 6vw, 2.4rem) !important;
+        max-width: 90%;
+        white-space: normal;
+        text-align: center;
+    }
+    .exam-sheet-header {
+        flex-direction: column;
+        align-items: stretch;
+        text-align: center;
+        gap: 12px;
+    }
+    .exam-sheet-col,
+    .exam-sheet-col-right,
+    .exam-sheet-col-center,
+    .exam-sheet-col-left {
+        flex: none;
+        width: 100%;
+        text-align: center !important;
+    }
+    .exam-sheet-title-badge {
+        font-size: 1.15rem;
+        padding: 4px 14px;
+    }
+    .exam-student-info-bar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding: 10px 12px;
+    }
+    .exam-info-field,
+    .exam-info-field-wide {
+        flex: none;
+        width: 100%;
+    }
+    .exam-sheet-footer {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+    }
+    .ai-result-card-header {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 14px 16px;
+        gap: 12px;
+    }
+    .ai-result-card-title {
+        flex: none;
+        width: 100%;
+    }
+    .ai-result-actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
 }
 
 .exam-watermark {
