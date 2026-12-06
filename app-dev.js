@@ -753,8 +753,7 @@ window.syncInstallBannersVisibility = function() {
     }
     const legacyBanner = document.getElementById('install-banner');
     if (legacyBanner) {
-        const canShowLegacy = !dismissed && !blocked && typeof deferredPrompt !== 'undefined' && !!deferredPrompt;
-        legacyBanner.style.display = canShowLegacy ? 'block' : 'none';
+        legacyBanner.style.display = 'none';
     }
 };
 
@@ -788,6 +787,21 @@ window.closeModal = id => {
     if (id === 'teacher-guide-modal') {
         localStorage.setItem('study_teacher_guide_seen', 'true');
         localStorage.setItem('study_teacher_v21_update_announced', 'true');
+    }
+    if (id === 'app-guide-modal') {
+        localStorage.setItem('study_quick_guide_seen', 'true');
+        localStorage.removeItem('study_needs_first_tour');
+        const wasBlockingQuote = sessionStorage.getItem('study_guide_blocking_quote') === '1';
+        sessionStorage.removeItem('study_guide_blocking_quote');
+        if (wasBlockingQuote && !window._launchingStudentTour && localStorage.getItem('study_role') !== 'teacher') {
+            const qText = document.getElementById('quote-text');
+            const qOverlay = document.getElementById('welcome-quote-overlay');
+            if (qText && qOverlay && typeof welcomeQuotes !== 'undefined' && Array.isArray(welcomeQuotes) && welcomeQuotes.length > 0) {
+                qText.innerText = welcomeQuotes[Math.floor(Math.random() * welcomeQuotes.length)];
+                qOverlay.style.display = 'flex';
+            }
+        }
+        window._launchingStudentTour = false;
     }
     if (typeof window.syncInstallBannersVisibility === 'function') {
         setTimeout(window.syncInstallBannersVisibility, 150);
@@ -962,17 +976,17 @@ function renderSubjects() {
 
     if(subjects.length === 0) {
         grid.innerHTML = `
-            <div style="grid-column: 1 / -1; text-align: center; padding: 2.5rem 1.5rem; background: rgba(0, 229, 255, 0.04); border: 2px dashed rgba(0, 229, 255, 0.3); border-radius: 16px;">
-                <div style="font-size: 3rem; margin-bottom: 10px;">📚</div>
-                <h3 style="color: var(--primary-color); margin: 0 0 8px 0; font-size: 1.25rem;">جدول المواد فارغ حتى الآن!</h3>
-                <p style="color: var(--text-muted); font-size: 0.92rem; max-width: 500px; margin: 0 auto 20px auto; line-height: 1.6;">
-                    لا تبدأ من الصفر! اختر مرحلتك الدراسية من القائمة بالأعلى أو اضغط أحد الأزرار بالأسفل لنضيف لك المواد فوراً بألوانها المناسبة بضغطة زر واحدة:
-                </p>
-                <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
-                    <button type="button" onclick="applyGradePreset('thanawya_sci')" class="preset-btn" style="background: rgba(0, 229, 255, 0.15); border-color: #00e5ff; color: #00e5ff; padding: 8px 16px;">🧪 تالتة ثانوي (علمي علوم)</button>
-                    <button type="button" onclick="applyGradePreset('thanawya_math')" class="preset-btn" style="background: rgba(46, 213, 115, 0.15); border-color: #2ed573; color: #2ed573; padding: 8px 16px;">📐 تالتة ثانوي (علمي رياضة)</button>
-                    <button type="button" onclick="applyGradePreset('thanawya_lit')" class="preset-btn" style="background: rgba(251, 191, 36, 0.15); border-color: #fbbf24; color: #fbbf24; padding: 8px 16px;">📚 تالتة ثانوي (أدبي)</button>
-                    <button type="button" onclick="openModal('subject-modal')" class="btn btn-primary" style="padding: 8px 18px;"><i class="fa-solid fa-plus"></i> إضافة مادة يدوياً</button>
+            <div class="empty-state-card">
+                <div class="empty-state-icon">📚</div>
+                <h3>جدول المواد فارغ حتى الآن!</h3>
+                <p>ابدأ بإضافة مادتك الأولى يدوياً، أو افتح قائمة المناهج الجاهزة بالأسفل لإضافة كل مواد مرحلتك بضغطة واحدة.</p>
+                <div class="empty-state-actions">
+                    <button type="button" onclick="openModal('subject-modal')" class="btn btn-primary">
+                        <i class="fa-solid fa-plus"></i> إضافة مادة يدوياً
+                    </button>
+                    <button type="button" onclick="openSubjectPresetsDrawer()" class="btn btn-outline">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> اختيار من المنهج الجاهز
+                    </button>
                 </div>
             </div>
         `;
@@ -994,16 +1008,18 @@ function renderSubjects() {
 
 function renderSchedule() {
     const grid = document.getElementById('schedule-grid');
+    if (!grid) return;
     grid.innerHTML = '';
-    daysOfWeek.forEach((dayName, index) => {
+
+    const buildDayCard = (dayName, index, badgeText = '') => {
         const dayClasses = classes.filter(c => c.day === index.toString()).sort((a,b) => a.time.localeCompare(b.time));
         const dayDiv = document.createElement('div');
         dayDiv.className = 'day-card';
-        dayDiv.innerHTML = `<h3>${dayName}</h3>`;
+        dayDiv.innerHTML = `<h3>${dayName}${badgeText ? ` <span class="badge-status-tag">${badgeText}</span>` : ''}</h3>`;
         const ul = document.createElement('ul');
         ul.className = 'item-list';
         if (dayClasses.length === 0) {
-            ul.innerHTML = '<li class="list-item" style="justify-content:center; color:var(--text-muted); font-size:0.9rem;">لا توجد دروس</li>';
+            ul.innerHTML = '<li class="list-item" style="justify-content:center; color:var(--text-muted); font-size:0.9rem;">لا توجد دروس مسجلة لهذا اليوم</li>';
         } else {
             dayClasses.forEach(cls => {
                 const sub = getSubject(cls.subjectId);
@@ -1013,12 +1029,35 @@ function renderSchedule() {
                 let t = String(cls.time || '00:00').split(':');
                 let h = parseInt(t[0]) % 12 || 12;
                 ul.innerHTML += `<li class="list-item" style="border-right-color:${safeSubColor}">
-                    <div><strong>${escapeHtml(sub.name)}</strong><br><small style="color:var(--text-muted)"><i class="fa-regular fa-clock"></i> ${h}:${escapeHtml(t[1] || '00')} ${parseInt(t[0])>=12?'م':'ص'}</small></div>
-                    <button onclick="deleteClass('${safeClsId}')" style="background:none; border:none; color:var(--danger); cursor:pointer;"><i class="fa-solid fa-times"></i></button></li>`;
+                    <div><strong>${escapeHtml(sub.name)}</strong><br><small style="color:var(--text-muted); font-size:0.8rem;"><i class="fa-regular fa-clock"></i> ${h}:${escapeHtml(t[1] || '00')} ${parseInt(t[0])>=12?'م':'ص'}</small></div>
+                    <button type="button" onclick="deleteClass('${safeClsId}')" style="background:none; border:none; color:var(--danger); cursor:pointer;"><i class="fa-solid fa-times"></i></button></li>`;
             });
         }
         dayDiv.appendChild(ul);
         grid.appendChild(dayDiv);
+    };
+
+    if (classes.length === 0) {
+        const emptyWrap = document.createElement('div');
+        emptyWrap.className = 'empty-state-card';
+        emptyWrap.innerHTML = `
+            <div class="empty-state-icon">🗓️</div>
+            <h3>جدول الدروس فاضي حتى الآن!</h3>
+            <p>أضف درسك أو حصتك الأولى عشان يترتب جدولك الأسبوعي هنا وتظهر لك حصص كل يوم تلقائياً.</p>
+            <div class="empty-state-actions">
+                <button type="button" onclick="openModal('class-modal')" class="btn btn-primary">
+                    <i class="fa-solid fa-plus"></i> إضافة درس
+                </button>
+            </div>
+        `;
+        grid.appendChild(emptyWrap);
+        const todayIdx = getTodayInfo().dayIndex;
+        buildDayCard(daysOfWeek[todayIdx] || daysOfWeek[0], todayIdx, 'اليوم');
+        return;
+    }
+
+    daysOfWeek.forEach((dayName, index) => {
+        buildDayCard(dayName, index);
     });
 }
 
@@ -1038,7 +1077,20 @@ function renderTasks() {
     list.innerHTML = '';
     let fTasks = tasks.filter(t => currentTaskFilter === 'all' ? true : (currentTaskFilter === 'completed' ? t.completed : !t.completed));
     fTasks.sort((a,b) => new Date(a.date) - new Date(b.date));
-    if(fTasks.length === 0) return list.innerHTML = '<p style="text-align:center; padding:20px; color:var(--text-muted);">لا توجد مهام.</p>';
+    if(fTasks.length === 0) {
+        list.innerHTML = `
+            <li class="empty-state-card" style="list-style:none;">
+                <div class="empty-state-icon">✅</div>
+                <h3>مفيش مهام مذاكرة حالياً</h3>
+                <p>أضف أول مهمة أو درس ناوي تذاكره النهاردة علشان تتابع إنجازك خطوة بخطوة.</p>
+                <div class="empty-state-actions">
+                    <button type="button" onclick="openModal('task-modal')" class="btn btn-primary">
+                        <i class="fa-solid fa-plus"></i> إضافة مهمة جديدة
+                    </button>
+                </div>
+            </li>`;
+        return;
+    }
 
     fTasks.forEach(task => {
         const sub = task.subjectId ? getSubject(task.subjectId) : null;
@@ -1087,7 +1139,20 @@ function renderExams() {
 function renderFlashcards() {
     const grid = document.getElementById('flashcards-grid');
     grid.innerHTML = '';
-    if(flashcards.length === 0) return grid.innerHTML = '<p style="text-align:center; color:var(--text-muted); grid-column:1/-1;">لا توجد بطاقات. أضف بطاقتك الأولى!</p>';
+    if(flashcards.length === 0) {
+        grid.innerHTML = `
+            <div class="empty-state-card">
+                <div class="empty-state-icon">🃏</div>
+                <h3>لا توجد بطاقات استذكار بعد</h3>
+                <p>أنشئ بطاقات سؤال وجواب للمعلومات المهمة أو القوانين علشان تراجعها بسرعة قبل الامتحان.</p>
+                <div class="empty-state-actions">
+                    <button type="button" onclick="openModal('flashcard-modal')" class="btn btn-primary">
+                        <i class="fa-solid fa-plus"></i> أضف بطاقتك الأولى
+                    </button>
+                </div>
+            </div>`;
+        return;
+    }
     
     flashcards.forEach(card => {
         const sub = card.subjectId ? getSubject(card.subjectId) : null;
@@ -1127,24 +1192,30 @@ function renderDashboard() {
         if (tdClasses.length === 0) {
             clsList.innerHTML = `<li class="list-item" style="justify-content:center; text-align:center; padding:15px; color:var(--text-muted); flex-direction:column; gap:8px;">
                 <span>معندكش حصص مسجلة لليوم! 🗓️</span>
-                <button onclick="openModal('class-modal')" class="btn" style="background:rgba(0,229,255,0.15); color:#00e5ff; border:1px solid rgba(0,229,255,0.4); font-size:0.8rem; padding:5px 12px; border-radius:6px; cursor:pointer;">
-                    <i class="fa-solid fa-plus"></i> اضغط لإضافة درس لجدولك
+                <button type="button" onclick="openModal('class-modal')" class="btn btn-sm" style="background:rgba(0,229,255,0.15); color:#00e5ff; border:1px solid rgba(0,229,255,0.4);">
+                    <i class="fa-solid fa-plus"></i> إضافة درس لجدولك
                 </button>
             </li>`;
         } else {
             clsList.innerHTML = '';
-            tdClasses.forEach(c => {
+            tdClasses.slice(0, 3).forEach(c => {
                 const s = getSubject(c.subjectId);
                 if(!s) return;
                 const safeColor = escapeHtml(s.color || '').replace(/[;"'<>]/g, '');
                 let t = String(c.time || '00:00').split(':');
                 clsList.innerHTML += `<li class="list-item" style="border-right-color:${safeColor}"><strong>${escapeHtml(s.name)}</strong> <span>${parseInt(t[0])%12||12}:${escapeHtml(t[1] || '00')} ${parseInt(t[0])>=12?'م':'ص'}</span></li>`;
             });
+            if (tdClasses.length > 3) {
+                clsList.innerHTML += `<li class="list-item" style="justify-content:center; border:none; background:transparent;">
+                    <button type="button" class="today-preview-link" onclick="switchPage('schedule')">باقي الحصص (+${tdClasses.length - 3}) في جدول الدروس ←</button>
+                </li>`;
+            }
         }
     }
 
     const tskList = document.getElementById('today-tasks-list');
     const pendT = allT.filter(t => !t.completed);
+    const overflowNote = document.getElementById('today-tasks-overflow-note');
     
     // Update Top KPI Chips
     const kpiTasksEl = document.getElementById('dash-kpi-tasks');
@@ -1167,15 +1238,17 @@ function renderDashboard() {
 
     if (tskList) {
         if (allT.length === 0) {
+            if (overflowNote) overflowNote.style.display = 'none';
             tskList.innerHTML = `<li class="list-item" style="justify-content:center; text-align:center; padding:15px; color:var(--text-muted); flex-direction:column; gap:6px;">
-                <span style="font-weight:bold; color:#fff;">جدول مذاكرتك فاضي لليوم! 📝</span>
-                <span style="font-size:0.82rem;">اكتب أول درس هتذاكره في المربع بالأسفل ودوس إضافة ➕</span>
+                <span style="font-weight:bold; color:var(--text-main);">جدول مذاكرتك فاضي لليوم! 📝</span>
+                <span style="font-size:0.84rem;">اكتب أول درس هتذاكره في المربع بالأسفل ودوس إضافة ➕</span>
             </li>`;
         } else if (pendT.length === 0) {
+            if (overflowNote) overflowNote.style.display = 'none';
             tskList.innerHTML = '<li class="list-item" style="justify-content:center; color:#2ed573; font-weight:bold;">🎉 أنجزت جميع مهام مذاكرة اليوم بنجاح! بطل حقيقي 🌟</li>';
         } else {
             tskList.innerHTML = '';
-            pendT.forEach(task => {
+            pendT.slice(0, 3).forEach(task => {
                 const s = task.subjectId ? getSubject(task.subjectId) : null;
                 const safeTaskId = String(task.id || '').replace(/[^a-zA-Z0-9_.-]/g, '');
                 const safeColor = s ? escapeHtml(s.color || '').replace(/[;"'<>]/g, '') : 'var(--border-color)';
@@ -1188,17 +1261,29 @@ function renderDashboard() {
                         </div>
                     </div>
                     <div style="display:flex; align-items:center; gap:8px;">
-                        <button type="button" onclick="startPomodoroForTask('${encodedDesc}')" title="ابدأ المذاكرة بمؤقت بومودورو ⏱️" style="background:rgba(255,165,2,0.15); border:1px solid rgba(255,165,2,0.4); color:#ffa502; width:34px; height:34px; border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:0.95rem; transition:transform 0.15s ease;">
+                        <button type="button" onclick="startPomodoroForTask('${encodedDesc}')" title="ابدأ المذاكرة بمؤقت بومودورو ⏱️" style="background:rgba(255,165,2,0.15); border:1px solid rgba(255,165,2,0.4); color:#ffa502; width:36px; height:36px; border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:0.95rem;">
                             <i class="fa-solid fa-stopwatch"></i>
                         </button>
-                        <button type="button" onclick="toggleTask('${safeTaskId}')" title="تم الإنجاز" style="background:rgba(46,213,115,0.15); border:1px solid rgba(46,213,115,0.4); color:var(--success); width:34px; height:34px; border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:1.05rem; transition:transform 0.15s ease;">
+                        <button type="button" onclick="toggleTask('${safeTaskId}')" title="تم الإنجاز" style="background:rgba(46,213,115,0.15); border:1px solid rgba(46,213,115,0.4); color:var(--success); width:36px; height:36px; border-radius:8px; cursor:pointer; display:flex; align-items:center; justify-content:center; font-size:1.05rem;">
                             <i class="fa-regular fa-circle-check"></i>
                         </button>
                     </div>
                 </li>`;
             });
+            if (overflowNote) {
+                if (pendT.length > 3) {
+                    overflowNote.style.display = 'block';
+                    overflowNote.innerHTML = `<button type="button" class="today-preview-link" onclick="switchPage('tasks')" style="width:100%; justify-content:center;">عرض باقي المهام (+${pendT.length - 3}) في صفحة المهام ←</button>`;
+                } else {
+                    overflowNote.style.display = 'none';
+                }
+            }
         }
     }
+
+    if (typeof window.updateDashboardStartHero === 'function') window.updateDashboardStartHero(pendT.length);
+    if (typeof window.updateStatisticsPageUI === 'function') window.updateStatisticsPageUI();
+    if (typeof window.updateFirstExperienceGating === 'function') window.updateFirstExperienceGating();
 }
 
 function renderAll() {
@@ -1431,12 +1516,159 @@ window.deleteClass = id => { if(confirm('حذف الدرس؟')) { classes = clas
 window.deleteTask = id => { if(confirm('حذف المهمة؟')) { tasks = tasks.filter(t=>t.id!==id); saveData(); } }
 window.deleteExam = id => { if(confirm('حذف الامتحان؟')) { exams = exams.filter(e=>e.id!==id); saveData(); } }
 window.deleteFlashcard = id => { if(confirm('حذف البطاقة؟')) { flashcards = flashcards.filter(f=>f.id!==id); saveData(); } }
+window.ensureTeacherCode = function() {
+    let code = String(localStorage.getItem('study_teacher_code') || '').trim();
+    if (!code || code === 'غير متوفر' || code === 'null' || code === 'undefined') {
+        code = 'T-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+        localStorage.setItem('study_teacher_code', code);
+    }
+    return code;
+};
+
+window.openSubjectPresetsDrawer = function() {
+    const details = document.getElementById('subject-presets-details');
+    if (details) {
+        details.open = true;
+        try { details.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    }
+};
+
+window.openTeacherExamCodeShortcut = function() {
+    if (typeof switchPage === 'function') switchPage('dashboard');
+    if (window.innerWidth <= 900 && typeof toggleSidebar === 'function') {
+        const sb = document.getElementById('sidebar');
+        if (sb && sb.classList.contains('open')) toggleSidebar();
+    }
+    setTimeout(() => {
+        const card = document.getElementById('tour-student-exam-card');
+        if (card) {
+            try { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+        }
+        const inp = document.getElementById('student-exam-code-input');
+        if (inp) inp.focus();
+    }, 120);
+};
+
+window.handleDashboardStartCta = function() {
+    if (!Array.isArray(subjects) || subjects.length === 0) {
+        if (typeof openModal === 'function') openModal('subject-modal');
+        else if (typeof switchPage === 'function') switchPage('subjects');
+        return;
+    }
+    const pend = Array.isArray(tasks) ? tasks.filter(t => !t.completed) : [];
+    if (pend.length > 0 && typeof startPomodoroForTask === 'function') {
+        startPomodoroForTask(encodeURIComponent(pend[0].desc || 'مذاكرة اليوم'));
+    } else if (typeof switchPage === 'function') {
+        switchPage('tasks');
+    }
+};
+
+window.updateDashboardStartHero = function(pendingCountOverride) {
+    const titleEl = document.getElementById('dash-start-here-title');
+    const descEl = document.getElementById('dash-start-here-desc');
+    const btnEl = document.getElementById('dash-start-cta-btn');
+    if (!titleEl || !descEl || !btnEl) return;
+
+    const hasSubjects = Array.isArray(subjects) && subjects.length > 0;
+    const pendCount = typeof pendingCountOverride === 'number'
+        ? pendingCountOverride
+        : (Array.isArray(tasks) ? tasks.filter(t => !t.completed).length : 0);
+
+    if (!hasSubjects) {
+        titleEl.innerText = 'جاهز تبدأ مذاكرتك؟';
+        descEl.innerText = 'خطوتك الأولى: ضيف مادتك الأولى علشان تنظم جدولك ومهامك في مكان واحد.';
+        btnEl.innerHTML = '<i class="fa-solid fa-plus"></i> أضف مادتك الأولى';
+    } else {
+        titleEl.innerText = 'أهلاً بعودتك لخطة مذاكرتك!';
+        descEl.innerText = pendCount > 0
+            ? `عندك ${pendCount} ${pendCount === 1 ? 'مهمة جاهزة' : 'مهام جاهزة'} في بلوك النهاردة — ركّز وابدأ دلوقتي.`
+            : 'موادك جاهزة! أضف مهمة سريعة في جدول النهاردة أو ابدأ جلسة تركيز الآن.';
+        btnEl.innerHTML = '<i class="fa-solid fa-play"></i> كمّل مذاكرتك';
+    }
+};
+
+window.updateStatisticsPageUI = function() {
+    const completedTasksCount = Array.isArray(tasks) ? tasks.filter(t => t.completed).length : 0;
+    const pomoCount = parseInt(localStorage.getItem('study_pomo_completed_count') || '0', 10);
+    const totalMinutes = parseInt(localStorage.getItem('study_total_minutes') || String(pomoCount * 25), 10);
+    const streakCount = parseInt(localStorage.getItem('study_streak_count') || '1', 10);
+
+    const streakEl = document.getElementById('stat-streak');
+    const hoursEl = document.getElementById('stat-hours');
+    const tasksEl = document.getElementById('stat-tasks');
+    const levelEl = document.getElementById('stat-level');
+
+    if (streakEl) streakEl.innerText = String(streakCount);
+    if (hoursEl) hoursEl.innerText = (totalMinutes / 60).toFixed(1);
+    if (tasksEl) tasksEl.innerText = String(completedTasksCount);
+    if (levelEl) {
+        const points = completedTasksCount * 10 + Math.floor(totalMinutes / 10);
+        let levelText = 'مبتدئ طموح 🌱';
+        if (points >= 200) levelText = 'أسطورة التفوق 👑';
+        else if (points >= 100) levelText = 'بطل منضبط 🔥';
+        else if (points >= 30) levelText = 'طالب مجتهد 🚀';
+        levelEl.innerText = levelText;
+    }
+};
+
+window.addStudyTime = function(minutes) {
+    const mins = Math.max(1, parseInt(minutes || 25, 10));
+    const prevMins = parseInt(localStorage.getItem('study_total_minutes') || '0', 10);
+    const prevPomo = parseInt(localStorage.getItem('study_pomo_completed_count') || '0', 10);
+    localStorage.setItem('study_total_minutes', String(prevMins + mins));
+    localStorage.setItem('study_pomo_completed_count', String(prevPomo + 1));
+    localStorage.setItem('study_first_milestone_done', 'true');
+    if (typeof window.updateStatisticsPageUI === 'function') window.updateStatisticsPageUI();
+    if (typeof window.updateFirstExperienceGating === 'function') window.updateFirstExperienceGating();
+};
+
+window.addCompletedTask = function() {
+    localStorage.setItem('study_first_milestone_done', 'true');
+    if (typeof window.updateStatisticsPageUI === 'function') window.updateStatisticsPageUI();
+    if (typeof window.updateFirstExperienceGating === 'function') window.updateFirstExperienceGating();
+};
+
+window.updateFirstExperienceGating = function() {
+    const role = localStorage.getItem('study_role') || 'student';
+    if (role === 'teacher') return;
+
+    const completedCount = Array.isArray(tasks) ? tasks.filter(t => t.completed).length : 0;
+    const pomoCount = parseInt(localStorage.getItem('study_pomo_completed_count') || '0', 10);
+    const totalMinutes = parseInt(localStorage.getItem('study_total_minutes') || '0', 10);
+    const unlocked = completedCount >= 1 || pomoCount >= 1 || totalMinutes >= 1 || localStorage.getItem('study_first_milestone_done') === 'true';
+
+    document.querySelectorAll('.milestone-gated-dash').forEach(el => {
+        if (unlocked) el.classList.remove('first-exp-hidden');
+        else el.classList.add('first-exp-hidden');
+    });
+
+    const host = document.getElementById('sidebar-milestone-host');
+    const extraDrawer = document.getElementById('sidebar-extra-drawer');
+    const extraList = document.getElementById('sidebar-extra-list');
+    if (host && extraDrawer && extraList) {
+        const navItems = Array.from(document.querySelectorAll('.milestone-gated-nav'));
+        if (unlocked) {
+            navItems.forEach(item => {
+                if (item.parentElement !== host) host.appendChild(item);
+            });
+            extraDrawer.style.display = 'none';
+        } else {
+            navItems.forEach(item => {
+                if (item.parentElement !== extraList) extraList.appendChild(item);
+            });
+            extraDrawer.style.display = 'block';
+        }
+    }
+};
+
 window.toggleTask = id => { 
     const t = tasks.find(t=>t.id===id); 
     if(t) { 
         t.completed = !t.completed; 
         if(t.completed && typeof addCompletedTask === 'function') addCompletedTask();
         saveData(); 
+        if(typeof window.updateStatisticsPageUI === 'function') window.updateStatisticsPageUI();
+        if(typeof window.updateFirstExperienceGating === 'function') window.updateFirstExperienceGating();
         if(typeof logAppActivity === 'function' && t.completed) {
             logAppActivity('student', 'tasks', 'إنجاز مهمة دراسية ✅',
                 'تم إكمال المهمة: (' + (t.desc || t.title || 'مذاكرة') + ') بنجاح',
@@ -1449,7 +1681,12 @@ window.toggleTask = id => {
 // --- AI Assistant Logic ---
 function checkApiKey() {
     const alertBox = document.getElementById("api-key-alert");
-    if(alertBox) alertBox.style.display = "block";
+    if (alertBox && alertBox.dataset.userToggled !== "true") {
+        alertBox.style.display = "none";
+    }
+    if (typeof window.updateAiServerStatusUI === "function") {
+        window.updateAiServerStatusUI();
+    }
 }
 window.saveApiKey = () => {
     const k = document.getElementById('api-key-input').value.trim();
@@ -1470,7 +1707,9 @@ window.selectedAiQuickMode = "summary";
 window.toggleApiSettingsBox = function() {
     const box = document.getElementById("api-key-alert");
     if (!box) return;
-    box.style.display = (box.style.display === "none" ? "block" : "none");
+    box.dataset.userToggled = "true";
+    const isHidden = !box.style.display || box.style.display === "none";
+    box.style.display = isHidden ? "block" : "none";
     if (box.style.display === "block") {
         box.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }
@@ -3507,6 +3746,15 @@ document.getElementById('backlog-form').onsubmit = e => {
     e.target.reset();
 };
 
+function formatArabicRemainingLectures(remaining) {
+    const n = Math.max(0, parseInt(remaining || 0, 10));
+    if (n === 0) return 'خلصت خلاص! 🎉';
+    if (n === 1) return 'باقي محاضرة واحدة';
+    if (n === 2) return 'باقي محاضرتين';
+    if (n >= 3 && n <= 10) return `باقي ${n} محاضرات`;
+    return `باقي ${n} محاضرة`;
+}
+
 function renderBacklogs() {
     const list = document.getElementById('backlog-list');
     const empty = document.getElementById('backlog-empty');
@@ -3525,19 +3773,19 @@ function renderBacklogs() {
         const safeSubject = escapeHtml(b.subject);
         const safeDeadline = b.deadline ? escapeHtml(b.deadline) : '';
         const safeId = String(b.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
-        const deadlineText = safeDeadline ? `<br><i class="fa-solid fa-flag"></i> الموعد النهائي: ${safeDeadline}` : '';
+        const deadlineText = safeDeadline ? `<br><i class="fa-solid fa-flag"></i> آخر معاد للمادة: ${safeDeadline}` : '';
         const isDone = b.completedLectures >= b.totalLectures;
         
         list.innerHTML += `
             <div class="card" style="border-top:4px solid ${isDone ? 'var(--success)' : 'var(--primary-color)'};">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                     <h3 style="margin:0;">${isDone ? '✅' : '📦'} ${safeSubject}</h3>
-                    <button onclick="deleteBacklog('${safeId}')" style="background:none; border:none; color:var(--danger); cursor:pointer; font-size:1.1rem;"><i class="fa-solid fa-trash"></i></button>
+                    <button type="button" onclick="deleteBacklog('${safeId}')" style="background:none; border:none; color:var(--danger); cursor:pointer; font-size:1.1rem;"><i class="fa-solid fa-trash"></i></button>
                 </div>
                 
                 <div style="background:var(--bg-color); border-radius:8px; padding:10px; margin-bottom:15px;">
                     <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
-                        <span>${isDone ? 'تم اللمّ! 🎉' : `باقي ${remaining} محاضرة`}</span>
+                        <span>${isDone ? 'خلصت المتراكم! 🎉' : formatArabicRemainingLectures(remaining)}</span>
                         <strong style="color:var(--primary-color);">${progress}%</strong>
                     </div>
                     <div style="height:10px; background:var(--border-color); border-radius:10px; overflow:hidden;">
@@ -3546,15 +3794,15 @@ function renderBacklogs() {
                 </div>
                 
                 <div style="font-size:0.85rem; color:var(--text-muted); margin-bottom:15px;">
-                    <i class="fa-regular fa-clock"></i> بدأت: ${startDate} | ⏱️ وقت المذاكرة: ${Math.round(b.studyMinutes)} دقيقة
+                    <i class="fa-regular fa-clock"></i> بدأت يوم: ${startDate} | ⏱️ وقت المذاكرة: ${Math.round(b.studyMinutes)} دقيقة
                     ${deadlineText}
                 </div>
                 
                 ${!isDone ? `
                 <div style="display:flex; gap:10px;">
-                    <button class="btn btn-primary" onclick="completeBacklogLecture('${safeId}')" style="flex:1;"><i class="fa-solid fa-check"></i> خلصت محاضرة!</button>
-                    <button class="btn" onclick="generateBacklogPlan('${safeId}')" style="flex:1; background:var(--bg-color); border:1px solid var(--border-color); color:var(--text-main);"><i class="fa-solid fa-wand-magic-sparkles"></i> خطة لمّ</button>
-                </div>` : '<p style="text-align:center; color:var(--success); font-weight:bold;">مبروك! لميت كل المتراكم 🎊</p>'}
+                    <button type="button" class="btn btn-primary" onclick="completeBacklogLecture('${safeId}')" style="flex:1;"><i class="fa-solid fa-check"></i> خلصت محاضرة!</button>
+                    <button type="button" class="btn" onclick="generateBacklogPlan('${safeId}')" style="flex:1; background:var(--bg-color); border:1px solid var(--border-color); color:var(--text-main);"><i class="fa-solid fa-wand-magic-sparkles"></i> خطة لمّ</button>
+                </div>` : '<p style="text-align:center; color:var(--success); font-weight:bold;">عاش يا بطل! لمّيت كل المتراكم 🎊</p>'}
             </div>
         `;
     });
@@ -4890,7 +5138,7 @@ window.renderSurveillanceStream = function(role) {
                         <div>
                             <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                                 <strong style="color: #fff; font-size: 1.02rem;">${escapeHtml(l.title)}</strong>
-                                <span style="background: ${safeColor}20; color: ${safeColor}; border: 1px solid ${safeColor}40; font-size: 0.72rem; padding: 1px 7px; border-radius: 10px; font-weight: 800;">
+                                <span style="background: ${safeColor}20; color: ${safeColor}; border: 1px solid ${safeColor}40; font-size: 0.78rem; padding: 2px 8px; border-radius: 10px; font-weight: 800;">
                                     ${escapeHtml(l.category)}
                                 </span>
                             </div>
@@ -5358,27 +5606,27 @@ window.renderAdminCards = (users) => {
                     <!-- Stats chips grid -->
                     <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; text-align: center;">
                         <div style="background: rgba(255,255,255,0.04); padding: 6px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
-                            <span style="font-size: 0.72rem; color: var(--text-muted); display: block;">المهام</span>
+                            <span style="font-size: 0.78rem; color: var(--text-muted); display: block;">المهام</span>
                             <strong style="font-size: 0.88rem; color: #2ed573;">${tasksDone}/${tasksCount}</strong>
                         </div>
                         <div style="background: rgba(255,255,255,0.04); padding: 6px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
-                            <span style="font-size: 0.72rem; color: var(--text-muted); display: block;">المواد</span>
+                            <span style="font-size: 0.78rem; color: var(--text-muted); display: block;">المواد</span>
                             <strong style="font-size: 0.88rem; color: #ffa502;">${subjectsCount}</strong>
                         </div>
                         <div style="background: rgba(255,255,255,0.04); padding: 6px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
-                            <span style="font-size: 0.72rem; color: var(--text-muted); display: block;">نقاط XP</span>
+                            <span style="font-size: 0.78rem; color: var(--text-muted); display: block;">نقاط XP</span>
                             <strong style="font-size: 0.88rem; color: #00e5ff;">${xpCount}</strong>
                         </div>
                         <div style="background: rgba(255,255,255,0.04); padding: 6px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
-                            <span style="font-size: 0.72rem; color: var(--text-muted); display: block;">الحماسة</span>
+                            <span style="font-size: 0.78rem; color: var(--text-muted); display: block;">الحماسة</span>
                             <strong style="font-size: 0.88rem; color: #ff4757;">🔥 ${streakCount}</strong>
                         </div>
                         <div style="background: rgba(255,255,255,0.04); padding: 6px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
-                            <span style="font-size: 0.72rem; color: var(--text-muted); display: block;">الامتحانات</span>
+                            <span style="font-size: 0.78rem; color: var(--text-muted); display: block;">الامتحانات</span>
                             <strong style="font-size: 0.88rem; color: #c084fc;">${examsCount}</strong>
                         </div>
                         <div style="background: rgba(255,255,255,0.04); padding: 6px 4px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.06);">
-                            <span style="font-size: 0.72rem; color: var(--text-muted); display: block;">الدخول</span>
+                            <span style="font-size: 0.78rem; color: var(--text-muted); display: block;">الدخول</span>
                             <strong style="font-size: 0.88rem; color: #fff;">🚪 ${loginCount}</strong>
                         </div>
                     </div>
@@ -5521,7 +5769,7 @@ window.viewAdminUser = (index) => {
                     <i class="fa-solid fa-fire" style="color: #ff4757; font-size: 1.2rem; margin-bottom: 4px;"></i>
                     <div style="font-size: 0.78rem; color: var(--text-muted);">أيام الحماسة</div>
                     <strong style="font-size: 1.1rem; color: #ff4757;">${data.streak || 0} يوم</strong>
-                    <div style="font-size: 0.7rem; color: var(--text-muted);">${data.streakShields || 0} دروع حماية</div>
+                    <div style="font-size: 0.78rem; color: var(--text-muted);">${data.streakShields || 0} دروع حماية</div>
                 </div>
                 <div style="background: rgba(255,255,255,0.03); padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); text-align: center;">
                     <i class="fa-solid fa-stopwatch" style="color: #ffa502; font-size: 1.2rem; margin-bottom: 4px;"></i>
@@ -5532,7 +5780,7 @@ window.viewAdminUser = (index) => {
                     <i class="fa-solid fa-book-quran" style="color: #2ed573; font-size: 1.2rem; margin-bottom: 4px;"></i>
                     <div style="font-size: 0.78rem; color: var(--text-muted);">ورد القرآن</div>
                     <strong style="font-size: 0.95rem; color: #2ed573;">${qDone} صفحة</strong>
-                    <div style="font-size: 0.7rem; color: ${qCompleted ? '#2ed573' : 'var(--text-muted)'};">${qCompleted ? '✅ تم إتمام الورد' : 'الهدف: ' + escapeHtml(qGoal)}</div>
+                    <div style="font-size: 0.78rem; color: ${qCompleted ? '#2ed573' : 'var(--text-muted)'};">${qCompleted ? '✅ تم إتمام الورد' : 'الهدف: ' + escapeHtml(qGoal)}</div>
                 </div>
                 <div style="background: rgba(255,255,255,0.03); padding: 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); text-align: center;">
                     <i class="fa-solid fa-award" style="color: #c084fc; font-size: 1.2rem; margin-bottom: 4px;"></i>
@@ -5757,32 +6005,70 @@ const welcomeQuotes = [
     "مش مهم بدأت متأخر، المهم إنك تبدأ وماتقفش 🐢💪"
 ];
 
-window.addEventListener('load', () => {
-    if (localStorage.getItem('study_role') === 'teacher') {
+window.runStartupUiBoot = function() {
+    if (window._startupUiBootDone) return;
+    window._startupUiBootDone = true;
+
+    const role = localStorage.getItem('study_role') || 'student';
+    if (role === 'teacher') {
         let navTeacher = document.getElementById('nav-teacher');
         if (navTeacher) navTeacher.style.display = 'flex';
+        const activeCode = (typeof window.ensureTeacherCode === 'function') ? window.ensureTeacherCode() : (localStorage.getItem('study_teacher_code') || 'T-2026');
         let displayCode = document.getElementById('display-teacher-code');
-        if (displayCode) displayCode.innerText = localStorage.getItem('study_teacher_code') || 'غير متوفر';
+        if (displayCode) displayCode.innerText = activeCode;
         if (typeof filterTeacherLibrary === 'function') filterTeacherLibrary();
-    }
-    // Show only if onboarding/guide/tour is not active or pending
-    const onboard = document.getElementById('onboarding-modal');
-    const isTeacherGuidePending = (localStorage.getItem('study_role') === 'teacher' && localStorage.getItem('study_teacher_v21_update_announced') !== 'true');
-    const codeModalOpen = document.getElementById('teacher-code-welcome-modal')?.style.display === 'flex';
-    if ((!onboard || onboard.style.display === 'none') && !isTeacherGuidePending && !codeModalOpen) {
-        const randomQuote = welcomeQuotes[Math.floor(Math.random() * welcomeQuotes.length)];
-        const quoteEl = document.getElementById('quote-text');
         const overlayEl = document.getElementById('welcome-quote-overlay');
-        
-        if (quoteEl && overlayEl) {
-            quoteEl.innerText = randomQuote;
-            overlayEl.style.display = 'flex';
+        if (overlayEl) overlayEl.style.display = 'none';
+    } else {
+        const onboard = document.getElementById('onboarding-modal');
+        const onboardHidden = !onboard || onboard.style.display === 'none' || !onboard.style.display;
+        if (onboardHidden) {
+            const guideSeen = localStorage.getItem('study_quick_guide_seen') === 'true';
+            if (!guideSeen) {
+                sessionStorage.setItem('study_guide_blocking_quote', '1');
+                if (typeof window.openAppGuideModal === 'function') {
+                    window.openAppGuideModal();
+                } else {
+                    const gModal = document.getElementById('app-guide-modal');
+                    if (gModal) gModal.style.display = 'flex';
+                }
+            } else {
+                const randomQuote = welcomeQuotes[Math.floor(Math.random() * welcomeQuotes.length)];
+                const quoteEl = document.getElementById('quote-text');
+                const overlayEl = document.getElementById('welcome-quote-overlay');
+                if (quoteEl && overlayEl) {
+                    quoteEl.innerText = randomQuote;
+                    overlayEl.style.display = 'flex';
+                }
+            }
         }
     }
+
+    // Exclusive accordion fallback for WebViews without native <details name="..."> support
+    if (!('name' in HTMLDetailsElement.prototype)) {
+        document.querySelectorAll('.challenges-accordion-item[name]').forEach(det => {
+            det.addEventListener('toggle', () => {
+                if (det.open) {
+                    const grp = det.getAttribute('name');
+                    document.querySelectorAll(`.challenges-accordion-item[name="${grp}"]`).forEach(other => {
+                        if (other !== det) other.open = false;
+                    });
+                }
+            });
+        });
+    }
+
+    if (typeof window.renderSavedNotebooksList === 'function') window.renderSavedNotebooksList();
+    if (typeof window.updateStatisticsPageUI === 'function') window.updateStatisticsPageUI();
+    if (typeof window.updateDashboardStartHero === 'function') window.updateDashboardStartHero();
+    if (typeof window.updateFirstExperienceGating === 'function') window.updateFirstExperienceGating();
     if (typeof window.syncInstallBannersVisibility === 'function') {
         window.syncInstallBannersVisibility();
     }
-});
+};
+
+window.addEventListener('DOMContentLoaded', window.runStartupUiBoot);
+window.addEventListener('load', window.runStartupUiBoot);
 
 // ====== ??? ???? ????? ??????? ======
 let deferredPrompt;
@@ -7695,8 +7981,94 @@ window.handleNotebookFileUpload = async function(file) {
     }
 };
 
-window.renderNotebookDocInfo = function() {
+window.saveNotebookToHistory = function(doc) {
+    if (!doc || !doc.title || !doc.text) return;
+    try {
+        let list = JSON.parse(localStorage.getItem('study_notebooks') || '[]');
+        if (!Array.isArray(list)) list = [];
+        const cleanTitle = String(doc.title).trim();
+        list = list.filter(item => item && item.title !== cleanTitle);
+        list.unshift({
+            id: doc.id || ('nb_' + Date.now()),
+            title: cleanTitle,
+            text: String(doc.text).slice(0, 80000),
+            pages: doc.pages || 1,
+            words: doc.words || String(doc.text).split(/\s+/).length,
+            savedAt: new Date().toISOString()
+        });
+        localStorage.setItem('study_notebooks', JSON.stringify(list.slice(0, 8)));
+        if (typeof window.updateStudentJourneyCard === 'function') window.updateStudentJourneyCard();
+    } catch (e) {}
+};
+
+window.renderSavedNotebooksList = function() {
+    const card = document.getElementById('nb-saved-notebooks-card');
+    const listEl = document.getElementById('nb-saved-notebooks-list');
+    const countEl = document.getElementById('nb-saved-count');
+    if (!card || !listEl) return;
+
+    let saved = [];
+    try {
+        saved = JSON.parse(localStorage.getItem('study_notebooks') || '[]');
+        if (!Array.isArray(saved)) saved = [];
+    } catch (e) { saved = []; }
+
+    if (saved.length === 0) {
+        card.style.display = 'none';
+        listEl.innerHTML = '';
+        return;
+    }
+
+    card.style.display = 'block';
+    if (countEl) countEl.innerText = `${saved.length} محفوظة`;
+    listEl.innerHTML = saved.map(item => {
+        const safeId = String(item.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
+        return `
+            <div class="nb-saved-item">
+                <div class="nb-saved-item-meta">
+                    <span class="nb-saved-item-title">📄 ${escapeHtml(item.title || 'مذكرة بدون عنوان')}</span>
+                    <span class="nb-saved-item-sub">${item.pages || 1} صفحة • ${item.words || 0} كلمة</span>
+                </div>
+                <div style="display:flex; gap:6px; flex-shrink:0;">
+                    <button type="button" onclick="openSavedNotebook('${safeId}')" class="btn btn-primary btn-sm">فتح</button>
+                    <button type="button" onclick="deleteSavedNotebook('${safeId}')" class="btn btn-sm" style="background:rgba(239,68,68,0.14); color:#ef4444; border:1px solid rgba(239,68,68,0.35);">حذف</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+};
+
+window.openSavedNotebook = function(id) {
+    try {
+        const saved = JSON.parse(localStorage.getItem('study_notebooks') || '[]');
+        const found = saved.find(item => String(item.id) === String(id));
+        if (!found) return;
+        window.notebookDoc = {
+            id: found.id,
+            title: found.title,
+            text: found.text,
+            pages: found.pages || 1,
+            words: found.words || 0
+        };
+        renderNotebookDocInfo(true);
+        if (typeof switchNotebookTab === 'function') switchNotebookTab('nb-summary-tab');
+        if (typeof generateNotebookSummary === 'function') generateNotebookSummary();
+    } catch (e) {}
+};
+
+window.deleteSavedNotebook = function(id) {
+    try {
+        const saved = JSON.parse(localStorage.getItem('study_notebooks') || '[]');
+        const next = saved.filter(item => String(item.id) !== String(id));
+        localStorage.setItem('study_notebooks', JSON.stringify(next));
+        renderSavedNotebooksList();
+    } catch (e) {}
+};
+
+window.renderNotebookDocInfo = function(skipSave) {
     if (!window.notebookDoc) return;
+    if (!skipSave) saveNotebookToHistory(window.notebookDoc);
+    renderSavedNotebooksList();
     const infoBox = document.getElementById('nb-doc-info');
     const titleElem = document.getElementById('nb-doc-title');
     const metaElem = document.getElementById('nb-doc-meta');
@@ -12154,7 +12526,7 @@ window.initRoleInterface = function() {
 
     const uName = localStorage.getItem('study_username') || '';
     const uSpec = localStorage.getItem('study_specialty') || '';
-    const tCode = localStorage.getItem('study_teacher_code') || 'T-2026';
+    const tCode = (typeof window.ensureTeacherCode === 'function') ? window.ensureTeacherCode() : (localStorage.getItem('study_teacher_code') || 'T-2026');
     const uStage = localStorage.getItem('study_stage') || '';
     const uCenters = localStorage.getItem('study_teacher_centers') || '';
 
@@ -12184,6 +12556,8 @@ window.initRoleInterface = function() {
         if (tDash) tDash.style.removeProperty('display');
         if (sidebarLogoText) sidebarLogoText.innerText = 'منصة المعلم الذكية 👨‍🏫';
         if (profileName) profileName.innerText = 'أ / ' + (uName || 'المعلم');
+        const mobName = document.getElementById('mobile-welcome-name');
+        if (mobName) mobName.innerText = 'أ / ' + (uName || 'المعلم');
         if (profileStage) profileStage.innerText = (uSpec ? uSpec + ' • ' : '') + 'كود: ' + tCode;
         if (streakBadge) streakBadge.style.display = 'none';
 
@@ -12265,8 +12639,10 @@ window.initRoleInterface = function() {
             tDash.classList.remove('active-page');
             tDash.style.setProperty('display', 'none', 'important');
         }
-        if (sidebarLogoText) sidebarLogoText.innerText = 'دليلك للمذاكرة 🎓';
+        if (sidebarLogoText) sidebarLogoText.innerText = 'الأدوات والأقسام';
         if (profileName) profileName.innerText = 'يا بطل: ' + (uName || 'طالب');
+        const mobName = document.getElementById('mobile-welcome-name');
+        if (mobName) mobName.innerText = uName || 'بطل';
         if (profileStage) profileStage.innerText = localStorage.getItem('study_stage') || '';
         if (streakBadge) streakBadge.style.display = 'flex';
 
@@ -12297,6 +12673,18 @@ window.initRoleInterface = function() {
         }
         if (typeof window.updateStudentJourneyCard === 'function') {
             window.updateStudentJourneyCard();
+        }
+        if (typeof window.updateDashboardStartHero === 'function') {
+            window.updateDashboardStartHero();
+        }
+        if (typeof window.updateStatisticsPageUI === 'function') {
+            window.updateStatisticsPageUI();
+        }
+        if (typeof window.updateFirstExperienceGating === 'function') {
+            window.updateFirstExperienceGating();
+        }
+        if (typeof window.renderSavedNotebooksList === 'function') {
+            window.renderSavedNotebooksList();
         }
     }
 };
@@ -12345,24 +12733,27 @@ window.currentTourSteps = [];
 window.currentTourType = 'student';
 
 window.startStudentInteractiveTour = function() {
+    window._launchingStudentTour = true;
+    localStorage.setItem('study_quick_guide_seen', 'true');
+    localStorage.removeItem('study_needs_first_tour');
     if (typeof closeModal === 'function') closeModal('app-guide-modal');
     if (typeof switchPage === 'function') switchPage('dashboard');
     window.currentTourType = 'student';
     window.currentTourSteps = [
         {
+            target: '#dash-start-here-card',
+            title: '🚀 نقطة انطلاقك في التطبيق',
+            desc: 'هنا بتلاقي خطوتك الأولى الجاهزة وزرار واحد يوديك مباشرة لإضافة مادتك الأولى أو استكمال مذاكرتك بدون تشتيت!'
+        },
+        {
+            target: '#dash-today-unified-block',
+            title: '☀️ خطة النهاردة في مكان واحد',
+            desc: 'كل مهام اليوم، دروس وحصص اليوم، وأقرب الامتحانات متجمعة قدامك في كارت واحد بنظرة سريعة.'
+        },
+        {
             target: '#tour-student-exam-card',
             title: '🎯 امتحانات المستر أونلاين',
             desc: 'لو مسترك باعتلك كود امتحان، اكتب الكود هنا واضغط "دخول الامتحان". هتحل في ثواني ودرجتك هتظهرلك مع نموذج الإجابة وتتسجل عند مسترك!'
-        },
-        {
-            target: '#top-dream-hero',
-            title: '🎓 حلمك وهدفك دايماً قدامك',
-            desc: 'اكتب الكلية أو الحلم اللي بتسعى علشانه هنا، هيفضل دايماً في قمة الشاشة كل يوم عشان يفكرك أنت بتتعب ليه ويشحن عزيمتك!'
-        },
-        {
-            target: '#dash-kpi-bar',
-            title: '⚡ شعلة الالتزام ومهام اليوم',
-            desc: 'هنا بتتابع شعلة التزامك اليومي، وعدد الدروس المتبقية لمذاكرة اليوم، وترتيبك بين زمايلك بالنقاط والـ XP!'
         },
         {
             target: '#islamic-widget',
@@ -12370,9 +12761,9 @@ window.startStudentInteractiveTour = function() {
             desc: 'صلاتك هي سر بركتك وتوفيقك.. التطبيق بينبهك بمواقيت الأذان والصلوات وورد أذكارك اليومية عشان تبدأ مذاكرتك براحة بال!'
         },
         {
-            target: '#bottom-nav',
+            target: '#student-bottom-nav',
             title: '🚀 شريط أدواتك السريع بالأسفل',
-            desc: 'من هنا هتوصل لمؤقت بومودورو للتركيز، جدول الحصص الأسبوعي، وبنك الملازم والكتب، والمساعد الذكي. استعد للتفوق!'
+            desc: 'من هنا هتوصل لمؤقت بومودورو للتركيز، جدول الدروس والمهام، المساعد الذكي، واستوديو المذاكرة. استعد للتفوق!'
         }
     ];
     window.currentTourStep = 0;
@@ -12440,7 +12831,7 @@ window.renderTourStep = function() {
     setTimeout(() => {
         let el = document.querySelector(step.target);
         if (!el || el.offsetParent === null) {
-            if (step.target === '#bottom-nav') el = document.querySelector('.sidebar') || document.body;
+            if (step.target === '#bottom-nav' || step.target === '#student-bottom-nav') el = document.querySelector('.sidebar') || document.body;
             else el = document.querySelector('#dashboard') || document.body;
         }
 
@@ -12613,7 +13004,9 @@ window.switchTeacherTab = function(tabName, btnElement) {
 
 // 4. Copy & Share Teacher Code
 window.copyTeacherCode = function() {
-    const code = localStorage.getItem('study_teacher_code') || 'T-2026';
+    const code = (typeof window.ensureTeacherCode === 'function') ? window.ensureTeacherCode() : (localStorage.getItem('study_teacher_code') || 'T-2026');
+    const dispCode = document.getElementById('display-teacher-code');
+    if (dispCode) dispCode.innerText = code;
     navigator.clipboard.writeText(code).then(() => {
         alert('تم نسخ كود المدرس بنجاح: ' + code + ' 📋\nشاركه مع طلابك ليرتبطوا بحسابك!');
     }).catch(() => {
@@ -12643,6 +13036,7 @@ window.openAiKeySettingsFromTeacher = function() {
     if (typeof switchPage === 'function') switchPage('ai-assistant');
     const box = document.getElementById('api-key-alert');
     if (box) {
+        box.dataset.userToggled = 'true';
         box.style.display = 'block';
         try { box.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch(e) {}
     }
@@ -13072,7 +13466,7 @@ window.renderTeacherGradebook = function() {
                 <i class="fa-solid fa-user-graduate" style="color: #00e5ff; margin-left: 6px;"></i>
                 ${escapeHtml(s.name)}
                 <div style="font-size: 0.76rem; color: var(--text-muted); font-weight: normal; margin-top: 2px;">
-                    ${s.stage ? `<span style="background: rgba(0, 229, 255, 0.15); color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.3); padding: 1px 6px; border-radius: 4px; font-size: 0.72rem; margin-left: 4px;">${escapeHtml(s.stage)}</span>` : ''}
+                    ${s.stage ? `<span style="background: rgba(0, 229, 255, 0.15); color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.3); padding: 1px 6px; border-radius: 4px; font-size: 0.78rem; margin-left: 4px;">${escapeHtml(s.stage)}</span>` : ''}
                     المجموعة: ${escapeHtml(s.group || 'المجموعة العامة')}
                 </div>
             </td>
@@ -14418,7 +14812,7 @@ window.renderTeacherSchedule = function() {
                         <span style="font-weight: 900; font-size: 1.05rem; color: ${isToday ? '#fbbf24' : '#fff'};">
                             ${day}
                         </span>
-                        ${isToday ? `<span style="background: #ffa502; color: #020d1a; font-size: 0.7rem; font-weight: 900; padding: 2px 7px; border-radius: 12px; box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);">اليوم 📍</span>` : ''}
+                        ${isToday ? `<span style="background: #ffa502; color: #020d1a; font-size: 0.78rem; font-weight: 900; padding: 2px 7px; border-radius: 12px; box-shadow: 0 0 10px rgba(245, 158, 11, 0.5);">اليوم 📍</span>` : ''}
                     </div>
                     <span style="font-size: 0.78rem; color: var(--text-muted);">
                         ${daySessions.length} ${daySessions.length === 1 ? 'حصة' : 'حصص'}
@@ -14436,7 +14830,7 @@ window.renderTeacherSchedule = function() {
                         return `
                         <div style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 4px;">
                             <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 6px;">
-                                <span style="background: rgba(0, 229, 255, 0.15); color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.3); font-size: 0.72rem; font-weight: 800; padding: 2px 6px; border-radius: 5px;">
+                                <span style="background: rgba(0, 229, 255, 0.15); color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.3); font-size: 0.78rem; font-weight: 800; padding: 2px 6px; border-radius: 5px;">
                                     ${escapeHtml(s.stage)}
                                 </span>
                                 <button type="button" onclick="deleteScheduleSession('${safeSchId}')" class="btn" style="background: none; border: none; color: #ef4444; font-size: 0.78rem; cursor: pointer; padding: 0 4px;" title="حذف هذه الحصة">
@@ -14450,7 +14844,7 @@ window.renderTeacherSchedule = function() {
                                 <span style="color: #fbbf24; font-size: 0.78rem; font-family: monospace;">
                                     ⏰ ${escapeHtml(s.startTime)} - ${escapeHtml(s.endTime)}
                                 </span>
-                                <button type="button" onclick="goToGradebookForStage('${safeStageJs}')" class="btn" style="background: rgba(46, 213, 115, 0.18); color: #2ed573; border: 1px solid rgba(46, 213, 115, 0.4); font-size: 0.72rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; cursor: pointer;">
+                                <button type="button" onclick="goToGradebookForStage('${safeStageJs}')" class="btn" style="background: rgba(46, 213, 115, 0.18); color: #2ed573; border: 1px solid rgba(46, 213, 115, 0.4); font-size: 0.78rem; font-weight: 800; padding: 2px 7px; border-radius: 6px; cursor: pointer;">
                                     دفتر الحضور 📲
                                 </button>
                             </div>
@@ -14739,9 +15133,9 @@ window.renderTeacherAcademicRadar = function() {
                     <div style="background: rgba(239, 68, 68, 0.08); border: 1px solid rgba(239, 68, 68, 0.25); border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                         <div>
                             <strong style="color: #fff; font-size: 0.88rem; display: block;">${escapeHtml(st.name)}</strong>
-                            <span style="color: #fca5a5; font-size: 0.74rem;">${escapeHtml(item.reasons.join(' • '))}</span>
+                            <span style="color: #fca5a5; font-size: 0.78rem;">${escapeHtml(item.reasons.join(' • '))}</span>
                         </div>
-                        <button onclick="sendRadarAlertWhatsApp('${safeStId}', '${encodeURIComponent(item.reasons.join(', ')).replace(/'/g, '%27')}')" class="btn" style="background: #25d366; color: #020d1a; font-size: 0.76rem; font-weight: bold; padding: 5px 10px; border-radius: 6px; border: none; cursor: pointer; flex-shrink: 0;" title="تواصل مع ولي الأمر فوراً">
+                        <button onclick="sendRadarAlertWhatsApp('${safeStId}', '${encodeURIComponent(item.reasons.join(', ')).replace(/'/g, '%27')}')" class="btn" style="background: #25d366; color: #020d1a; font-size: 0.78rem; font-weight: bold; padding: 5px 10px; border-radius: 6px; border: none; cursor: pointer; flex-shrink: 0;" title="تواصل مع ولي الأمر فوراً">
                             <i class="fa-brands fa-whatsapp"></i> تنبيه
                         </button>
                     </div>
@@ -14751,9 +15145,9 @@ window.renderTeacherAcademicRadar = function() {
                     <div style="background: rgba(251, 191, 36, 0.08); border: 1px solid rgba(251, 191, 36, 0.25); border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                         <div>
                             <strong style="color: #fff; font-size: 0.88rem; display: block;">${escapeHtml(st.name)}</strong>
-                            <span style="color: #fde68a; font-size: 0.74rem;">${escapeHtml(item.notes.join(' • '))}</span>
+                            <span style="color: #fde68a; font-size: 0.78rem;">${escapeHtml(item.notes.join(' • '))}</span>
                         </div>
-                        <button onclick="sendParentReportWhatsApp('${safeStId}')" class="btn" style="background: rgba(251, 191, 36, 0.2); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.4); font-size: 0.76rem; font-weight: bold; padding: 5px 10px; border-radius: 6px; cursor: pointer; flex-shrink: 0;" title="إرسال تقرير المتابعة">
+                        <button onclick="sendParentReportWhatsApp('${safeStId}')" class="btn" style="background: rgba(251, 191, 36, 0.2); color: #fbbf24; border: 1px solid rgba(251, 191, 36, 0.4); font-size: 0.78rem; font-weight: bold; padding: 5px 10px; border-radius: 6px; cursor: pointer; flex-shrink: 0;" title="إرسال تقرير المتابعة">
                             <i class="fa-solid fa-message"></i> متابعة
                         </button>
                     </div>
@@ -14763,9 +15157,9 @@ window.renderTeacherAcademicRadar = function() {
                     <div style="background: rgba(46, 213, 115, 0.08); border: 1px solid rgba(46, 213, 115, 0.25); border-radius: 10px; padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;">
                         <div>
                             <strong style="color: #fff; font-size: 0.88rem; display: block;">👑 ${escapeHtml(st.name)}</strong>
-                            <span style="color: #86efac; font-size: 0.74rem;">${escapeHtml(item.honors.join(' • '))}</span>
+                            <span style="color: #86efac; font-size: 0.78rem;">${escapeHtml(item.honors.join(' • '))}</span>
                         </div>
-                        <button onclick="openStudentCertificate('${safeStId}')" class="btn" style="background: rgba(46, 213, 115, 0.2); color: #2ed573; border: 1px solid rgba(46, 213, 115, 0.4); font-size: 0.76rem; font-weight: bold; padding: 5px 10px; border-radius: 6px; cursor: pointer; flex-shrink: 0;" title="إصدار شهادة تقدير">
+                        <button onclick="openStudentCertificate('${safeStId}')" class="btn" style="background: rgba(46, 213, 115, 0.2); color: #2ed573; border: 1px solid rgba(46, 213, 115, 0.4); font-size: 0.78rem; font-weight: bold; padding: 5px 10px; border-radius: 6px; cursor: pointer; flex-shrink: 0;" title="إصدار شهادة تقدير">
                             <i class="fa-solid fa-award"></i> شهادة
                         </button>
                     </div>
@@ -14782,7 +15176,7 @@ window.renderTeacherAcademicRadar = function() {
                     <span style="font-size: 1.2rem;">🔴</span>
                     <div>
                         <strong style="color: #ef4444; font-size: 0.95rem; display: block;">حالات حرجة (تدخل عاجل)</strong>
-                        <span style="color: var(--text-muted); font-size: 0.72rem;">غياب متكرر أو درجات متدنية</span>
+                        <span style="color: var(--text-muted); font-size: 0.78rem;">غياب متكرر أو درجات متدنية</span>
                     </div>
                 </div>
                 <span style="background: #ef4444; color: #fff; font-weight: bold; font-size: 0.8rem; padding: 2px 8px; border-radius: 12px;">${atRisk.length}</span>
@@ -14799,7 +15193,7 @@ window.renderTeacherAcademicRadar = function() {
                     <span style="font-size: 1.2rem;">🟡</span>
                     <div>
                         <strong style="color: #fbbf24; font-size: 0.95rem; display: block;">مستوى متذبذب (يحتاج دفعة)</strong>
-                        <span style="color: var(--text-muted); font-size: 0.72rem;">واجب ناقص أو درجات متوسطة</span>
+                        <span style="color: var(--text-muted); font-size: 0.78rem;">واجب ناقص أو درجات متوسطة</span>
                     </div>
                 </div>
                 <span style="background: #f59e0b; color: #020d1a; font-weight: bold; font-size: 0.8rem; padding: 2px 8px; border-radius: 12px;">${needsNudge.length}</span>
@@ -14816,7 +15210,7 @@ window.renderTeacherAcademicRadar = function() {
                     <span style="font-size: 1.2rem;">🟢</span>
                     <div>
                         <strong style="color: #2ed573; font-size: 0.95rem; display: block;">فرسان القمة والتفوق</strong>
-                        <span style="color: var(--text-muted); font-size: 0.72rem;">التزام كامل ودرجات نهائية</span>
+                        <span style="color: var(--text-muted); font-size: 0.78rem;">التزام كامل ودرجات نهائية</span>
                     </div>
                 </div>
                 <span style="background: #2ed573; color: #020d1a; font-weight: bold; font-size: 0.8rem; padding: 2px 8px; border-radius: 12px;">${champions.length}</span>
@@ -16151,7 +16545,7 @@ try {
     }
 } catch(e) {}
 
-// Hook into Window Load (Clean & Instant Startup with zero lag or popover collision)
+// Hook into DOMContentLoaded immediately with zero artificial delay
 window.addEventListener('DOMContentLoaded', () => {
-    setTimeout(window.initRoleInterface, 50);
+    if (typeof window.initRoleInterface === 'function') window.initRoleInterface();
 });
