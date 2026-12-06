@@ -8021,16 +8021,21 @@ window.renderSavedNotebooksList = function() {
     }
 
     if (countEl) countEl.innerText = `${saved.length} محفوظة`;
+    const activeTitle = window.notebookDoc ? String(window.notebookDoc.title || '').trim() : '';
     listEl.innerHTML = saved.map(item => {
         const safeId = String(item.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
+        const isActive = activeTitle && String(item.title || '').trim() === activeTitle;
         return `
-            <div class="nb-saved-item">
+            <div class="nb-saved-item${isActive ? ' nb-saved-item-active' : ''}">
                 <div class="nb-saved-item-meta">
-                    <span class="nb-saved-item-title">📄 ${escapeHtml(item.title || 'مذكرة بدون عنوان')}</span>
-                    <span class="nb-saved-item-sub">${item.pages || 1} صفحة • ${item.words || 0} كلمة</span>
+                    <span class="nb-saved-item-title">${isActive ? '✅' : '📄'} ${escapeHtml(item.title || 'مذكرة بدون عنوان')}</span>
+                    <span class="nb-saved-item-sub">${item.pages || 1} صفحة • ${item.words || 0} كلمة${isActive ? ' • مفتوح الآن' : ''}</span>
                 </div>
                 <div style="display:flex; gap:6px; flex-shrink:0;">
-                    <button type="button" onclick="openSavedNotebook('${safeId}')" class="btn btn-primary btn-sm">فتح</button>
+                    ${isActive
+                        ? `<button type="button" onclick="clearNotebookDocument()" class="btn btn-sm" style="background:rgba(255,165,2,0.16); color:#ffa502; border:1px solid rgba(255,165,2,0.4);">إغلاق</button>`
+                        : `<button type="button" onclick="openSavedNotebook('${safeId}')" class="btn btn-primary btn-sm">فتح</button>`
+                    }
                     <button type="button" onclick="deleteSavedNotebook('${safeId}')" class="btn btn-sm" style="background:rgba(239,68,68,0.14); color:#ef4444; border:1px solid rgba(239,68,68,0.35);">حذف</button>
                 </div>
             </div>
@@ -8059,8 +8064,13 @@ window.openSavedNotebook = function(id) {
 window.deleteSavedNotebook = function(id) {
     try {
         const saved = JSON.parse(localStorage.getItem('study_notebooks') || '[]');
+        const removed = saved.find(item => String(item.id) === String(id));
         const next = saved.filter(item => String(item.id) !== String(id));
         localStorage.setItem('study_notebooks', JSON.stringify(next));
+        if (removed && window.notebookDoc && String(window.notebookDoc.title || '').trim() === String(removed.title || '').trim()) {
+            clearNotebookDocument();
+            return;
+        }
         renderSavedNotebooksList();
     } catch (e) {}
 };
@@ -8069,18 +8079,11 @@ window.renderNotebookDocInfo = function(skipSave) {
     if (!window.notebookDoc) return;
     if (!skipSave) saveNotebookToHistory(window.notebookDoc);
     renderSavedNotebooksList();
-    const infoBox = document.getElementById('nb-doc-info');
-    const titleElem = document.getElementById('nb-doc-title');
-    const metaElem = document.getElementById('nb-doc-meta');
-    if (infoBox) infoBox.style.display = 'flex';
-    if (titleElem) titleElem.innerText = window.notebookDoc.title;
-    if (metaElem) metaElem.innerText = `${window.notebookDoc.pages} صفحة | حوالي ${window.notebookDoc.words} كلمة`;
 };
 
 window.clearNotebookDocument = function() {
     window.notebookDoc = null;
-    const infoBox = document.getElementById('nb-doc-info');
-    if (infoBox) infoBox.style.display = 'none';
+    renderSavedNotebooksList();
     const fileInput = document.getElementById('nb-file-input');
     if (fileInput) fileInput.value = '';
     const camInput = document.getElementById('nb-camera-input');
