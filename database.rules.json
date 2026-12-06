@@ -1,0 +1,13 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "comments": {
+      ".read": "auth != null",
+      ".write": "auth != null",
+      "$commentId": {
+        ".validate": "newData.hasChildren(['name', 'text']) && newData.child('name').isString() && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 2000"
+      }
+    }
+  }
+}

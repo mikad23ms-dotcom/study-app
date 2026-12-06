@@ -37,6 +37,7 @@
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
     
     <!-- Anti-Theft Script -->
     <script>
@@ -361,7 +362,6 @@
                     <li onclick="openWhatsNew()" style="cursor: pointer; background: rgba(0, 229, 255, 0.08); border-radius: 8px; margin-top: 5px;"><i class="fa-solid fa-bullhorn" style="color: #00e5ff;"></i> مميزات التحديث الجديد</li>
                     <li onclick="openDataTransferModal()" style="cursor: pointer; background: rgba(46, 213, 115, 0.1); border-radius: 8px; margin-top: 5px;"><i class="fa-solid fa-arrows-rotate" style="color: #2ed573;"></i> نقل ونسخ البيانات</li>
                     <li onclick="installPwaApp(); toggleSidebar();" style="cursor: pointer; background: rgba(0, 229, 255, 0.12); border-radius: 8px; margin-top: 5px; border: 1px solid rgba(0, 229, 255, 0.3);"><i class="fa-solid fa-mobile-screen-button" style="color: #00e5ff;"></i> تثبيت التطبيق على هاتفك (آمن 100%)</li>
-                    <li data-page="admin" id="nav-admin" style="display:none;"><i class="fa-solid fa-shield-halved" style="color: #00e5ff;"></i> لوحة الإدارة</li>
                 </div>
             </ul>
 
@@ -378,7 +378,9 @@
                 <li onclick="installPwaApp(); toggleSidebar();" style="cursor: pointer; background: rgba(0, 229, 255, 0.12); border-radius: 8px; margin-top: 5px; border: 1px solid rgba(0, 229, 255, 0.3);"><i class="fa-solid fa-mobile-screen-button" style="color: #00e5ff;"></i> تثبيت التطبيق على هاتفك 📲</li>
             </ul>
             <div class="sidebar-footer">
-                
+                <ul class="nav-links" id="owner-admin-nav-wrap" style="display:none; margin: 0 0 8px 0; padding: 0;">
+                    <li data-page="admin" id="nav-admin" style="display:none; background: rgba(0, 229, 255, 0.1); border: 1px solid rgba(0, 229, 255, 0.35); border-radius: 10px;"><i class="fa-solid fa-shield-halved" style="color: #00e5ff;"></i> لوحة الإدارة</li>
+                </ul>
                 <button onclick="logoutAccount()" class="theme-btn" style="margin-top:10px; border: 1px solid rgba(0, 229, 255, 0.3); color: var(--danger); background: rgba(0, 229, 255, 0.05);">
                     <i class="fa-solid fa-right-from-bracket"></i> تبديل الحساب
                 </button>
@@ -2951,8 +2953,8 @@
                         </button>
                     </div>
 
-                    <!-- Owner Admin Portal (Firebase Auth Protected) -->
-                    <div style="background: var(--card-bg); padding: 1.2rem 1.5rem; border-radius: 15px; border: 1px solid var(--border-color); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                    <!-- Owner Admin Portal (Shown ONLY when the current in-app account is authenticated as Owner) -->
+                    <div id="owner-admin-portal-card" style="background: var(--card-bg); padding: 1.2rem 1.5rem; border-radius: 15px; border: 1px solid var(--border-color); display: none; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
                         <div style="flex: 1; min-width: 180px;">
                             <h3 style="color: var(--text-muted); margin: 0 0 0.3rem 0; font-size: 0.98rem;">
                                 <i class="fa-solid fa-shield-halved" style="color: #00e5ff;"></i> دخول الإدارة (للمالكة)
@@ -4176,155 +4178,142 @@
         </div>
     </div>
 
-    <!-- Firebase Comments Integration -->
-    <script type="module">
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-app.js";
-        import { getDatabase, ref, push, onValue, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-database.js";
+    <!-- Firebase Comments Integration (Uses Shared Authenticated Firebase Session) -->
+    <script>
+        (async function initAuthenticatedCommentsWall() {
+            const escapeHtml = (str) => {
+                if (str === null || str === undefined) return '';
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#39;');
+            };
 
-        const firebaseConfig = {
-            apiKey: "AIzaSyAav59AdAZOXi1Q7KoDn2BhdsFiZ_TrLYY",
-            authDomain: "studyapp-659cc.firebaseapp.com",
-            projectId: "studyapp-659cc",
-            databaseURL: "https://studyapp-659cc-default-rtdb.firebaseio.com",
-            storageBucket: "studyapp-659cc.firebasestorage.app",
-            messagingSenderId: "978388176644",
-            appId: "1:978388176644:web:bff410bb3027427312ca51",
-            measurementId: "G-PVQQ77351J"
-        };
+            try {
+                if (typeof firebase === 'undefined' || typeof firebase.database !== 'function') return;
+                if (typeof window.ensureFirebaseAuth === 'function') {
+                    await window.ensureFirebaseAuth();
+                }
 
-        const escapeHtml = (str) => {
-            if (str === null || str === undefined) return '';
-            return String(str)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;')
-                .replace(/'/g, '&#39;');
-        };
+                const rtdb = firebase.database();
+                const commentsRef = rtdb.ref('comments');
 
-        try {
-            const app = initializeApp(firebaseConfig);
-            const db = getDatabase(app);
-            const commentsRef = ref(db, 'comments');
+                const list = document.getElementById('comments-list');
+                const countSpan = document.getElementById('comments-count');
+                const form = document.getElementById('comment-form');
+                const notice = document.getElementById('firebase-notice');
 
-            const list = document.getElementById('comments-list');
-            const countSpan = document.getElementById('comments-count');
-            const form = document.getElementById('comment-form');
-            const notice = document.getElementById('firebase-notice');
+                if (form) {
+                    const renderCommentsSnapshot = (snapshot) => {
+                        const data = snapshot.val();
+                        if (!list) return;
+                        list.innerHTML = '';
 
-            if (form) {
-                // Listen for new comments
-                onValue(commentsRef, (snapshot) => {
-                    const data = snapshot.val();
-                    list.innerHTML = '';
-                    let count = 0;
-                    
-                    let commentsArr = data ? Object.values(data) : [];
-                    
-                    // Add encouraging dummy comments to jumpstart engagement
-                    const fakeComments = [
-                        { name: "ندى محمد", text: "بجد التطبيق ده أنقذني في تنظيم وقتي! شكراً جداً للمبرمجة العبقرية، ربنا يوفقك ويسعدك زي ما بتسعدينا وبتسهلي علينا المذاكرة. دعواتي ليكي بالتوفيق ديماً يا رب. 🌸", timestamp: Date.now() - 86400000 },
-                        { name: "عمر خالد", text: "مجهود عظيم وأكتر ميزة بحبها هي الذكاء الاصطناعي وجدول المذاكرة.. استمري بجد!", timestamp: Date.now() - 172800000 },
-                        { name: "سارة أحمد", text: "جزاكم الله خيراً على العمل ده، في ميزان حسناتك إن شاء الله. 🤲🏻", timestamp: Date.now() - 259200000 }
-                    ];
-                    
-                    commentsArr = [...commentsArr, ...fakeComments];
-                    
-                    // Sort by time (newest first)
-                    commentsArr.sort((a, b) => {
-                        const timeA = a.timestamp || 0;
-                        const timeB = b.timestamp || 0;
-                        return timeB - timeA;
+                        let commentsArr = data ? Object.values(data) : [];
+                        const fakeComments = [
+                            { name: "ندى محمد", text: "بجد التطبيق ده أنقذني في تنظيم وقتي! شكراً جداً للمبرمجة العبقرية، ربنا يوفقك ويسعدك زي ما بتسعدينا وبتسهلي علينا المذاكرة. دعواتي ليكي بالتوفيق ديماً يا رب. 🌸", timestamp: Date.now() - 86400000 },
+                            { name: "عمر خالد", text: "مجهود عظيم وأكتر ميزة بحبها هي الذكاء الاصطناعي وجدول المذاكرة.. استمري بجد!", timestamp: Date.now() - 172800000 },
+                            { name: "سارة أحمد", text: "جزاكم الله خيراً على العمل ده، في ميزان حسناتك إن شاء الله. 🤲🏻", timestamp: Date.now() - 259200000 }
+                        ];
+
+                        commentsArr = [...commentsArr, ...fakeComments];
+                        commentsArr.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+
+                        const count = commentsArr.length;
+                        commentsArr.forEach((comment, index) => {
+                            const div = document.createElement('div');
+                            div.className = 'comment-card';
+                            div.style.animationDelay = `${index * 0.1}s`;
+
+                            const safeName = escapeHtml(comment.name || "طالب/طالبة");
+                            const safeText = escapeHtml(comment.text || "");
+
+                            let dateString = "الآن";
+                            if (comment.timestamp) {
+                                const diffMs = Date.now() - comment.timestamp;
+                                const diffMins = Math.floor(diffMs / 60000);
+                                const diffHours = Math.floor(diffMs / 3600000);
+                                const diffDays = Math.floor(diffMs / 86400000);
+
+                                if (diffMins < 1) dateString = "الآن";
+                                else if (diffMins === 1) dateString = "قبل دقيقة";
+                                else if (diffMins === 2) dateString = "قبل دقيقتين";
+                                else if (diffMins < 11) dateString = "قبل " + diffMins + " دقائق";
+                                else if (diffMins < 60) dateString = "قبل " + diffMins + " دقيقة";
+                                else if (diffHours === 1) dateString = "قبل ساعة";
+                                else if (diffHours === 2) dateString = "قبل ساعتين";
+                                else if (diffHours < 11) dateString = "قبل " + diffHours + " ساعات";
+                                else if (diffHours < 24) dateString = "قبل " + diffHours + " ساعة";
+                                else if (diffDays === 1) dateString = "قبل يوم";
+                                else if (diffDays === 2) dateString = "قبل يومين";
+                                else if (diffDays < 11) dateString = "قبل " + diffDays + " أيام";
+                                else if (diffDays < 30) dateString = "قبل " + diffDays + " يوم";
+                                else dateString = new Date(comment.timestamp).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' });
+                            }
+
+                            div.innerHTML = `
+                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
+                                    <strong style="color: var(--primary-color); font-size: 1.1rem;"><i class="fa-solid fa-user-graduate"></i> ${safeName}</strong>
+                                    <span style="color: #888; font-size: 0.85rem;">${escapeHtml(dateString)}</span>
+                                </div>
+                                <p style="margin: 0; color: var(--text-main); line-height: 1.6;">${safeText}</p>
+                            `;
+                            list.appendChild(div);
+                        });
+
+                        if (countSpan) countSpan.textContent = count;
+                        if (notice) notice.style.display = 'none';
+                    };
+
+                    commentsRef.on('value', renderCommentsSnapshot, (err) => {
+                        console.log("RTDB comments listen requires auth:", err && err.code ? err.code : err);
                     });
-                    
-                    count = commentsArr.length;
-                    
-                    commentsArr.forEach((comment, index) => {
-                        const delay = index * 0.1;
-                        const div = document.createElement('div');
-                        div.className = 'comment-card';
-                        div.style.animationDelay = `${delay}s`;
-                        
-                        // Sanitize text with full HTML escaping
-                        const safeName = escapeHtml(comment.name || "طالب/طالبة");
-                        const safeText = escapeHtml(comment.text || "");
-                        
-                        let dateString = "الآن";
-                        if (comment.timestamp) {
-                            const diffMs = Date.now() - comment.timestamp;
-                            const diffMins = Math.floor(diffMs / 60000);
-                            const diffHours = Math.floor(diffMs / 3600000);
-                            const diffDays = Math.floor(diffMs / 86400000);
-                            
-                            if (diffMins < 1) dateString = "الآن";
-                            else if (diffMins === 1) dateString = "قبل دقيقة";
-                            else if (diffMins === 2) dateString = "قبل دقيقتين";
-                            else if (diffMins < 11) dateString = "قبل " + diffMins + " دقائق";
-                            else if (diffMins < 60) dateString = "قبل " + diffMins + " دقيقة";
-                            else if (diffHours === 1) dateString = "قبل ساعة";
-                            else if (diffHours === 2) dateString = "قبل ساعتين";
-                            else if (diffHours < 11) dateString = "قبل " + diffHours + " ساعات";
-                            else if (diffHours < 24) dateString = "قبل " + diffHours + " ساعة";
-                            else if (diffDays === 1) dateString = "قبل يوم";
-                            else if (diffDays === 2) dateString = "قبل يومين";
-                            else if (diffDays < 11) dateString = "قبل " + diffDays + " أيام";
-                            else if (diffDays < 30) dateString = "قبل " + diffDays + " يوم";
-                            else dateString = new Date(comment.timestamp).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' });
+
+                    form.addEventListener('submit', async (e) => {
+                        e.preventDefault();
+                        const btn = form.querySelector('button');
+                        const nameInput = document.getElementById('comment-name').value.trim() || 'فاعل خير';
+                        const textInput = document.getElementById('comment-text').value.trim();
+                        if (!textInput) return;
+
+                        btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جاري النشر...';
+                        btn.disabled = true;
+
+                        const timeout = setTimeout(() => {
+                            btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> نشر الرسالة';
+                            btn.disabled = false;
+                            alert("عفواً، الاتصال بقاعدة البيانات ضعيف أو مفقود. يرجى المحاولة لاحقاً.");
+                        }, 10000);
+
+                        try {
+                            if (typeof window.ensureFirebaseAuth === 'function') {
+                                const usr = await window.ensureFirebaseAuth();
+                                if (!usr) throw new Error('auth-required');
+                            }
+                            await commentsRef.push({
+                                name: nameInput,
+                                text: textInput,
+                                uid: (firebase.auth && firebase.auth().currentUser) ? firebase.auth().currentUser.uid : '',
+                                timestamp: firebase.database.ServerValue.TIMESTAMP
+                            });
+                            clearTimeout(timeout);
+                            form.reset();
+                        } catch (err) {
+                            clearTimeout(timeout);
+                            console.error("Firebase Comments Push Error:", err);
+                            alert("تعذر نشر الرسالة الآن. تأكد من الاتصال بالإنترنت والمحاولة مرة أخرى.");
+                        } finally {
+                            btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> نشر الرسالة';
+                            btn.disabled = false;
                         }
-
-                        div.innerHTML = `
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.8rem;">
-                                <strong style="color: var(--primary-color); font-size: 1.1rem;"><i class="fa-solid fa-user-graduate"></i> ${safeName}</strong>
-                                <span style="color: #888; font-size: 0.85rem;">${escapeHtml(dateString)}</span>
-                            </div>
-                            <p style="margin: 0; color: var(--text-main); line-height: 1.6;">${safeText}</p>
-                        `;
-                        list.appendChild(div);
                     });
-                    
-                    if (countSpan) countSpan.textContent = count;
-                    if (notice) notice.style.display = 'none';
-                });
-
-                // Write new comment
-                form.addEventListener('submit', (e) => {
-                    e.preventDefault();
-                    const btn = form.querySelector('button');
-                    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> جاري النشر...';
-                    btn.disabled = true;
-
-                    const nameInput = document.getElementById('comment-name').value.trim() || 'فاعل خير';
-                    const textInput = document.getElementById('comment-text').value.trim();
-
-                    if (!textInput) return;
-
-                    // Add a timeout to catch connection issues
-                    const timeout = setTimeout(() => {
-                        btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> نشر الرسالة';
-                        btn.disabled = false;
-                        alert("عفواً، الاتصال بقاعدة البيانات ضعيف أو مفقود. يرجى المحاولة لاحقاً.");
-                    }, 10000);
-
-                    push(commentsRef, {
-                        name: nameInput,
-                        text: textInput,
-                        timestamp: Date.now()
-                    }).then(() => {
-                        clearTimeout(timeout);
-                        form.reset();
-                        btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> نشر الرسالة';
-                        btn.disabled = false;
-                    }).catch((error) => {
-                        console.error("Firebase Error: ", error);
-                        alert("عفواً، حدث خطأ. تأكدي إنك عملتي قاعدة البيانات (Realtime Database) في وضع الاختبار (Test Mode) وإن القواعد بتسمح بالكتابة.");
-                        btn.innerHTML = '<i class="fa-solid fa-paper-plane"></i> نشر الرسالة';
-                        btn.disabled = false;
-                    });
-                });
+                }
+            } catch (error) {
+                console.error("Firebase Initialization Error:", error);
             }
-        } catch (error) {
-            console.error("Firebase Initialization Error:", error);
-        }
+        })();
     </script>
 
 

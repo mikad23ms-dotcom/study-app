@@ -20,6 +20,7 @@ try { localStorage.removeItem('study_is_admin'); } catch (e) {}
 const firebaseConfig = {
   apiKey: "AIzaSyAaV59AdAZOXi1Q7KoDn2BhdsFIz_TrLYY",
   authDomain: "studyapp-659cc.firebaseapp.com",
+  databaseURL: "https://studyapp-659cc-default-rtdb.firebaseio.com",
   projectId: "studyapp-659cc",
   storageBucket: "studyapp-659cc.firebasestorage.app",
   messagingSenderId: "978388176644",
@@ -48,9 +49,53 @@ window.isAdminAuthenticated = function() {
     }
 };
 
+window.isCurrentInAppAccountOwner = function() {
+    try {
+        if (!window.isAdminAuthenticated()) return false;
+        const currentUid = String(localStorage.getItem('study_userid') || studyUserId || '').trim();
+        const boundUid = String(localStorage.getItem('study_admin_owner_userid') || '').trim();
+        const hasInAppProfile = !!(localStorage.getItem('study_username') && localStorage.getItem('study_app_version') === '2.0');
+        if (!hasInAppProfile || !currentUid || !boundUid) return false;
+        return currentUid === boundUid;
+    } catch (e) {
+        return false;
+    }
+};
+
+window.syncAdminUiAccess = function() {
+    const isOwner = window.isCurrentInAppAccountOwner();
+    const navWrap = document.getElementById('owner-admin-nav-wrap');
+    if (navWrap) {
+        navWrap.style.setProperty('display', isOwner ? 'block' : 'none', 'important');
+    }
+    const navAdm = document.getElementById('nav-admin');
+    if (navAdm) {
+        navAdm.style.setProperty('display', isOwner ? 'flex' : 'none', 'important');
+    }
+    const portalCard = document.getElementById('owner-admin-portal-card');
+    if (portalCard) {
+        portalCard.style.setProperty('display', isOwner ? 'flex' : 'none', 'important');
+    }
+    const admPage = document.getElementById('admin');
+    if (!isOwner && admPage && admPage.classList.contains('active-page')) {
+        if (typeof window.switchPage === 'function') {
+            const role = localStorage.getItem('study_role') || 'student';
+            window.switchPage(role === 'teacher' ? 'teacher-dashboard' : 'dashboard', false);
+        }
+    }
+};
+
+let _authHydratedResolve = null;
+window._authStateReadyPromise = auth
+    ? new Promise(resolve => { _authHydratedResolve = resolve; })
+    : Promise.resolve(null);
+
 let _anonAuthPromise = null;
 async function ensureFirebaseAuth() {
     if (!auth) return null;
+    if (window._authStateReadyPromise) {
+        await Promise.race([window._authStateReadyPromise, new Promise(r => setTimeout(r, 2500))]);
+    }
     if (auth.currentUser) return auth.currentUser;
     if (_anonAuthPromise) return _anonAuthPromise;
     _anonAuthPromise = auth.signInAnonymously()
@@ -62,30 +107,38 @@ async function ensureFirebaseAuth() {
         .finally(() => { _anonAuthPromise = null; });
     return _anonAuthPromise;
 }
+window.ensureFirebaseAuth = ensureFirebaseAuth;
 
 if (auth) {
     auth.onAuthStateChanged(user => {
-        const isOwner = window.isAdminAuthenticated();
-        const navAdm = document.getElementById('nav-admin');
-        if (navAdm) {
-            navAdm.style.display = isOwner ? 'flex' : 'none';
+        if (_authHydratedResolve) {
+            const done = _authHydratedResolve;
+            _authHydratedResolve = null;
+            done(user || null);
         }
-        const admPage = document.getElementById('admin');
-        if (!isOwner && admPage && admPage.classList.contains('active-page')) {
-            if (typeof window.switchPage === 'function') {
-                const role = localStorage.getItem('study_role') || 'student';
-                window.switchPage(role === 'teacher' ? 'teacher-dashboard' : 'dashboard', false);
+
+        // If Firebase retained an owner session while local account was switched or unregistered, revoke it
+        if (window.isAdminAuthenticated() && !window.isCurrentInAppAccountOwner()) {
+            const hasInAppProfile = !!(localStorage.getItem('study_username') && localStorage.getItem('study_app_version') === '2.0');
+            if (!hasInAppProfile || localStorage.getItem('study_admin_owner_userid')) {
+                localStorage.removeItem('study_admin_owner_userid');
+                auth.signOut().catch(() => {});
             }
         }
+
+        window.syncAdminUiAccess();
+
         if (user && user.isAnonymous && (!studyUserId || String(studyUserId).startsWith('user_'))) {
             studyUserId = user.uid;
             localStorage.setItem('study_userid', studyUserId);
         }
     });
-    // Ensure anonymous user session in background for standard users when anonymous auth is enabled
-    setTimeout(() => {
-        if (auth && !auth.currentUser) ensureFirebaseAuth();
-    }, 300);
+    // Wait for persisted session check first before signing in anonymously
+    window._authStateReadyPromise.then(user => {
+        if (auth && !user && !auth.currentUser) {
+            ensureFirebaseAuth();
+        }
+    });
 }
 
 // User Identity
@@ -103,7 +156,7 @@ if (!studyUsername || !studyStage || appVersion !== '2.0') {
     document.getElementById('onboarding-modal').style.display = 'flex';
 }
 
-window.saveOnboarding = () => {
+window.saveOnboarding = async () => {
     let name = document.getElementById('onboard-name').value.trim();
     let roleElem = document.getElementById('onboard-role');
     let role = roleElem ? roleElem.value : 'student';
@@ -145,6 +198,16 @@ window.saveOnboarding = () => {
         generatedTeacherCode = 'T-' + Math.floor(1000 + Math.random() * 9000);
     }
     
+    // Switching or onboarding a fresh in-app account must clear any previous Owner Firebase session
+    localStorage.removeItem('study_admin_owner_userid');
+    localStorage.removeItem('study_admin_owner_email');
+    if (auth && window.isAdminAuthenticated()) {
+        try { await auth.signOut(); } catch (e) {}
+    }
+    if (auth && !auth.currentUser) {
+        try { await ensureFirebaseAuth(); } catch (e) {}
+    }
+
     studyUsername = name;
     studyStage = stage || 'غير محدد';
     studySpecialty = spec || 'غير محدد';
@@ -598,12 +661,15 @@ window.updateDashboardPortalStats = function() {
 };
 
 window.switchPage = function(pageId, pushToHistory = true) {
-    // Strictly guard Admin Surveillance page behind Firebase Owner Auth
-    if (pageId === 'admin' && !window.isAdminAuthenticated()) {
-        if (typeof window.openAdminAuth === 'function') {
+    // Strictly guard Admin Surveillance page behind Owner Account + Firebase Owner Auth
+    if (pageId === 'admin' && !window.isCurrentInAppAccountOwner()) {
+        const curRole = localStorage.getItem('study_role') || 'student';
+        if (typeof window.openAdminAuth === 'function' && window.isAdminAuthenticated()) {
             window.openAdminAuth();
+            return;
         }
-        return;
+        if (curRole === 'teacher') pageId = 'teacher-dashboard';
+        else pageId = 'dashboard';
     }
 
     // If navigating away from AI assistant, auto-stop any running voice speech
@@ -699,10 +765,20 @@ window.addEventListener('popstate', (e) => {
     }
 });
 
-// Update initial load
-window.addEventListener('load', () => {
+// Update initial load (wait for persisted Firebase Auth state before resolving #admin hash)
+window.addEventListener('load', async () => {
     const hash = window.location.hash.replace('#', '');
-    if(hash && document.getElementById(hash)) {
+    if (hash === 'admin' && window._authStateReadyPromise) {
+        await Promise.race([window._authStateReadyPromise, new Promise(r => setTimeout(r, 2500))]);
+    }
+    window.syncAdminUiAccess();
+    if (hash && document.getElementById(hash)) {
+        if (hash === 'admin') {
+            if (window.isCurrentInAppAccountOwner()) {
+                goToSurveillanceBasePage();
+            }
+            return;
+        }
         window.switchPage(hash, false);
     }
 });
@@ -712,7 +788,7 @@ const pages = document.querySelectorAll('.page');
 navItems.forEach(item => {
     item.addEventListener('click', () => {
         const targetId = item.getAttribute('data-page');
-        if (targetId === 'admin' && !window.isAdminAuthenticated()) {
+        if (targetId === 'admin' && !window.isCurrentInAppAccountOwner()) {
             if (typeof window.openAdminAuth === 'function') window.openAdminAuth();
             return;
         }
@@ -4795,7 +4871,7 @@ window.currentSurveillanceTab = 'teachers';
 
 // 1. Entry Point to Admin Base (Requires Firebase Authentication with Owner Email)
 window.openSurveillanceBase = function() {
-    if (window.isAdminAuthenticated()) {
+    if (window.isCurrentInAppAccountOwner()) {
         goToSurveillanceBasePage();
         return;
     }
@@ -4849,13 +4925,38 @@ window.submitAdminFirebaseLogin = async function(e) {
     if (errEl) errEl.style.display = 'none';
 
     try {
+        if (typeof firebase !== 'undefined' && firebase.auth && firebase.auth.Auth && firebase.auth.Auth.Persistence) {
+            await auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+        }
         const cred = await auth.signInWithEmailAndPassword(email, password);
         const signedEmail = (cred.user && cred.user.email ? cred.user.email : '').trim().toLowerCase();
         if (signedEmail !== ADMIN_OWNER_EMAIL.trim().toLowerCase()) {
             await auth.signOut();
+            localStorage.removeItem('study_admin_owner_userid');
+            window.syncAdminUiAccess();
             showErr('عذراً، هذا الحساب غير مصرح له بالدخول إلى لوحة الإدارة.');
             return;
         }
+        let currentLocalUid = String(localStorage.getItem('study_userid') || studyUserId || '').trim();
+        if (!currentLocalUid) {
+            currentLocalUid = 'owner_' + cred.user.uid;
+            studyUserId = currentLocalUid;
+            localStorage.setItem('study_userid', currentLocalUid);
+        }
+        if (!localStorage.getItem('study_username')) {
+            studyUsername = 'Eng. Malak Adel';
+            localStorage.setItem('study_username', studyUsername);
+        }
+        if (!localStorage.getItem('study_app_version')) {
+            localStorage.setItem('study_app_version', '2.0');
+        }
+        if (!localStorage.getItem('study_stage')) {
+            studyStage = 'ثانوي';
+            localStorage.setItem('study_stage', studyStage);
+        }
+        localStorage.setItem('study_admin_owner_userid', currentLocalUid);
+        localStorage.setItem('study_admin_owner_email', signedEmail);
+        window.syncAdminUiAccess();
         if (typeof window.closeModal === 'function') window.closeModal('admin-login-modal');
         goToSurveillanceBasePage();
         if (typeof showToast === 'function') {
@@ -4881,13 +4982,14 @@ window.submitAdminFirebaseLogin = async function(e) {
 // Exit: Signs out of Firebase Admin session and returns safely to previous dashboard
 window.exitSurveillanceBase = async function() {
     localStorage.removeItem('study_is_admin');
+    localStorage.removeItem('study_admin_owner_userid');
+    localStorage.removeItem('study_admin_owner_email');
     try {
         if (auth && window.isAdminAuthenticated()) {
             await auth.signOut();
         }
     } catch (e) {}
-    const navAdm = document.getElementById('nav-admin');
-    if (navAdm) navAdm.style.display = 'none';
+    window.syncAdminUiAccess();
     const role = localStorage.getItem('study_role') || localStorage.getItem('study_app_role') || 'student';
     if (role === 'teacher') {
         if (typeof window.switchPage === 'function') window.switchPage('teacher-dashboard');
@@ -4900,7 +5002,7 @@ window.exitSurveillanceBase = async function() {
 };
 
 function goToSurveillanceBasePage() {
-    if (!window.isAdminAuthenticated()) {
+    if (!window.isCurrentInAppAccountOwner()) {
         window.openAdminAuth();
         return;
     }
@@ -5014,7 +5116,7 @@ window.initSurveillanceSeedLogs = function() {
 
 // 4. Refresh & Update Surveillance Base
 window.refreshSurveillanceBase = function() {
-    if (!window.isAdminAuthenticated()) return;
+    if (!window.isCurrentInAppAccountOwner()) return;
     window.updateSurveillanceKPIs();
     if (window.currentSurveillanceTab === 'teachers') {
         window.renderSurveillanceStream('teacher');
@@ -5357,7 +5459,7 @@ function formatTimeAgo(dateInput) {
 }
 
 window.loadAdminData = async () => {
-    if (!window.isAdminAuthenticated()) return;
+    if (!window.isCurrentInAppAccountOwner()) return;
     const content = document.getElementById('admin-content');
     if (!content) return;
     content.innerHTML = '<div style="grid-column:1/-1; text-align:center; padding: 40px 0;"><i class="fa-solid fa-spinner fa-spin fa-2x text-blue"></i><p style="margin-top: 15px; color: var(--text-muted);">جاري سحب بيانات الطلاب والمدرسين الحقيقية...</p></div>';
@@ -6224,15 +6326,26 @@ window.handlePdfUpload = async (e) => {
     }
 };
 
-// --- Logout Logic ---
-window.logoutAccount = () => {
-    if (confirm('هل أنت متأكد من تسجيل الخروج؟ سيتم مسح بياناتك من هذا الجهاز لتسجيل حساب جديد.')) {
-        localStorage.clear();
-        if (auth && auth.currentUser) {
-            auth.signOut().finally(() => location.reload());
-        } else {
-            location.reload();
+// --- Logout / Switch Account Logic ---
+window.logoutAccount = async () => {
+    if (confirm('هل أنت متأكد من تسجيل الخروج وتبديل الحساب؟ سيتم مسح بياناتك المحلية وإنهاء جلسة Firebase.')) {
+        try {
+            localStorage.clear();
+            sessionStorage.clear();
+        } catch (e) {}
+        if (typeof window.syncAdminUiAccess === 'function') {
+            window.syncAdminUiAccess();
         }
+        if (auth) {
+            try {
+                await Promise.race([
+                    auth.signOut().catch(() => {}),
+                    new Promise(r => setTimeout(r, 1500))
+                ]);
+            } catch (e) {}
+        }
+        location.hash = '';
+        location.reload();
     }
 };
 // --- Premium Mobile UX Navigation ---
@@ -6449,6 +6562,7 @@ window.loadTeacherStudents = async () => {
     
     try {
         if (!db) throw new Error("Database not connected");
+        if (typeof ensureFirebaseAuth === 'function') await ensureFirebaseAuth();
         const snapshot = await db.collection('teachers').doc(tCode).collection('students').orderBy('joinedAt', 'desc').get();
         
         if (snapshot.empty) {
@@ -8949,6 +9063,8 @@ const EXCLUDED_BACKUP_KEYS = new Set([
     'study_groq_api',
     'gemini_api_key',
     'study_is_admin',
+    'study_admin_owner_userid',
+    'study_admin_owner_email',
     '__proto__',
     'constructor',
     'prototype'
@@ -9061,7 +9177,7 @@ window.handleBackupFileSelect = (event) => {
     reader.readAsText(file);
 };
 
-window.applyDataImport = () => {
+window.applyDataImport = async () => {
     const textarea = document.getElementById('import-data-code');
     if (!textarea || !textarea.value.trim()) {
         alert('من فضلك الصق كود البيانات أولاً!');
@@ -9121,6 +9237,12 @@ window.applyDataImport = () => {
     if (count === 0) {
         alert('لم يتم العثور على بيانات مذاكرة صالحة في هذا الكود!');
         return;
+    }
+
+    localStorage.removeItem('study_admin_owner_userid');
+    localStorage.removeItem('study_admin_owner_email');
+    if (auth && window.isAdminAuthenticated()) {
+        try { await auth.signOut(); } catch (e) {}
     }
 
     alert(`تمت استعادة بياناتك بنجاح! (${count} عنصر تم تحديثه) 🎉\nسيتم تحديث التطبيق الآن لعرض بياناتك.`);
@@ -12190,7 +12312,7 @@ async function renderLeaderboard(forceRefresh = false) {
         try { peerScores = JSON.parse(cachedScores); } catch(e) {}
     }
 
-    if (peerScores.length === 0 && typeof db !== 'undefined' && db && typeof window.isAdminAuthenticated === 'function' && window.isAdminAuthenticated()) {
+    if (peerScores.length === 0 && typeof db !== 'undefined' && db && typeof window.isCurrentInAppAccountOwner === 'function' && window.isCurrentInAppAccountOwner()) {
         try {
             const snap = await db.collection('users_data').limit(60).get();
             if (snap && !snap.empty) {
@@ -15831,9 +15953,13 @@ window.publishOnlineStudentExam = function() {
     savePublishedExams(list);
 
     if (typeof db !== 'undefined' && db) {
-        db.collection('published_exams').doc(examCode).set(examObj).catch(err => {
-            console.log('Firestore published exam sync error:', err);
-        });
+        ensureFirebaseAuth().then(usr => {
+            if (!usr) return;
+            const payloadToSync = { ...examObj, ownerUid: usr.uid || '' };
+            db.collection('published_exams').doc(examCode).set(payloadToSync).catch(err => {
+                console.log('Firestore published exam sync error:', err);
+            });
+        }).catch(() => {});
     }
 
     const codeEl = document.getElementById('published-exam-code-disp');
@@ -15948,6 +16074,7 @@ window.openStudentExamModal = async function(examCode) {
 
     if (!exam && typeof db !== 'undefined' && db) {
         try {
+            await ensureFirebaseAuth();
             const doc = await db.collection('published_exams').doc(cleanCode).get();
             if (doc.exists) {
                 exam = doc.data();
@@ -16214,10 +16341,11 @@ window.submitStudentOnlineExam = function() {
 
     // Sync to Firestore
     if (typeof db !== 'undefined' && db) {
-        try {
-            db.collection('published_exams').doc(exam.id || exam.code).collection('submissions').add(submissionObj)
+        ensureFirebaseAuth().then(usr => {
+            if (!usr) return;
+            db.collection('published_exams').doc(exam.id || exam.code).collection('submissions').add({ ...submissionObj, submitterUid: usr.uid || '' })
                 .catch(err => console.log('Firestore sub save error:', err));
-        } catch(e) {}
+        }).catch(() => {});
     }
 
     // Auto-register student into teacher gradebook
@@ -16367,6 +16495,7 @@ window.renderLiveExamSubmissions = async function() {
 
     if (typeof db !== 'undefined' && db && selectedCode !== 'all') {
         try {
+            await ensureFirebaseAuth();
             const snap = await db.collection('published_exams').doc(selectedCode).collection('submissions').orderBy('submittedAt', 'desc').limit(50).get();
             if (!snap.empty) {
                 const cloudSubs = [];
@@ -16535,7 +16664,7 @@ window.shareStudentResultWhatsApp = function() {
     window.open('https://api.whatsapp.com/send?text=' + msg, '_blank');
 };
 
-// Check for ?exam=EX-XXXX in URL on startup
+// Check for ?exam=EX-XXXX or ?admin=1 in URL on startup
 try {
     const urlParams = new URLSearchParams(window.location.search);
     const examParam = urlParams.get('exam');
@@ -16546,9 +16675,38 @@ try {
             }
         }, 800);
     }
+    if (urlParams.get('admin') === '1') {
+        setTimeout(() => {
+            if (typeof window.openAdminAuth === 'function') {
+                window.openAdminAuth();
+            }
+        }, 600);
+    }
 } catch(e) {}
+
+// Secret 3-tap owner access on developer watermark (#secret-admin-btn / #secret-watermark-btn)
+(function bindSecretAdminTriggers() {
+    let taps = 0;
+    let resetTimer = null;
+    ['secret-admin-btn', 'secret-watermark-btn'].forEach(elId => {
+        const el = document.getElementById(elId);
+        if (!el) return;
+        el.addEventListener('click', () => {
+            taps++;
+            clearTimeout(resetTimer);
+            resetTimer = setTimeout(() => { taps = 0; }, 2500);
+            if (taps >= 3) {
+                taps = 0;
+                if (typeof window.openAdminAuth === 'function') {
+                    window.openAdminAuth();
+                }
+            }
+        });
+    });
+})();
 
 // Hook into DOMContentLoaded immediately with zero artificial delay
 window.addEventListener('DOMContentLoaded', () => {
     if (typeof window.initRoleInterface === 'function') window.initRoleInterface();
+    if (typeof window.syncAdminUiAccess === 'function') window.syncAdminUiAccess();
 });

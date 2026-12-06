@@ -1,0 +1,49 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner() {
+      return isSignedIn()
+        && request.auth.token.email != null
+        && request.auth.token.email == 'mikad23ms@gmail.com';
+    }
+
+    // Deny all unauthenticated reads & writes by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Student / Teacher profile summary synced by authenticated user or reviewed by Owner
+    match /users_data/{userId} {
+      allow read: if isOwner() || (isSignedIn() && request.auth.uid == userId);
+      allow create, update: if isOwner() || (isSignedIn() && request.auth.uid == userId);
+      allow delete: if isOwner();
+    }
+
+    // Teacher linked student roster (authenticated app sessions only)
+    match /teachers/{teacherCode}/students/{studentId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // Published online exams & student submissions (authenticated app sessions only)
+    match /published_exams/{examId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if isOwner() || (
+        isSignedIn() && (
+          !('ownerUid' in resource.data)
+          || resource.data.ownerUid == ''
+          || resource.data.ownerUid == request.auth.uid
+        )
+      );
+
+      match /submissions/{subId} {
+        allow read, create: if isSignedIn();
+        allow update, delete: if isOwner();
+      }
+    }
+  }
+}

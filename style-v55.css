@@ -5064,7 +5064,7 @@ div[id^="dmermaid"],
     box-sizing: border-box !important;
 }
 
-.sidebar .nav-links li:not(.nav-category-header),
+.sidebar .nav-links li:not(.nav-category-header):not(#nav-admin),
 .sidebar .nav-category-body li {
     display: flex !important;
     flex-direction: row !important;
@@ -5923,4 +5923,16 @@ div[id^="dmermaid"],
     .mobile-top-header .welcome-text {
         font-size: 0.92rem;
     }
+}
+
+.sidebar #nav-admin {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    text-align: right;
+    gap: 12px;
+    padding: 10px 14px;
+    margin: 2px 0;
+    width: 100%;
+    box-sizing: border-box;
 }
