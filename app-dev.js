@@ -8013,13 +8013,13 @@ window.renderSavedNotebooksList = function() {
         if (!Array.isArray(saved)) saved = [];
     } catch (e) { saved = []; }
 
+    card.style.display = 'block';
     if (saved.length === 0) {
-        card.style.display = 'none';
-        listEl.innerHTML = '';
+        if (countEl) countEl.innerText = '0 محفوظة';
+        listEl.innerHTML = '<p style="margin: 0; font-size: 0.88rem; color: var(--text-muted); line-height: 1.55;">لسه مفيش كتب أو ملازم محفوظة — لما ترفع PDF أو تصوّر صفحة أو تلصق نص من تحت هيتحفظ هنا أوتوماتيك عشان ترجع له في أي وقت.</p>';
         return;
     }
 
-    card.style.display = 'block';
     if (countEl) countEl.innerText = `${saved.length} محفوظة`;
     listEl.innerHTML = saved.map(item => {
         const safeId = String(item.id || '').replace(/[^a-zA-Z0-9_-]/g, '');

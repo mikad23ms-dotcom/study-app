@@ -2032,18 +2032,20 @@
                     </div>
                 </header>
 
-                <!-- Source / File Upload Card -->
-                <div class="card nb-source-card" style="margin-bottom:25px; border:1px solid rgba(0,229,255,0.25); background:linear-gradient(135deg, rgba(6,17,36,0.7), rgba(13,38,80,0.7));">
-                    <!-- Saved Notebooks List (Appears ABOVE Upload Zone when saved notes exist) -->
-                    <div id="nb-saved-notebooks-card" style="display: none; margin-bottom: 16px; padding: 14px; background: rgba(0, 229, 255, 0.06); border: 1px solid rgba(0, 229, 255, 0.28); border-radius: 12px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                            <strong style="color: #00e5ff; font-size: 0.96rem;"><i class="fa-solid fa-bookmark"></i> الملازم والكتب المحفوظة</strong>
-                            <span id="nb-saved-count" style="font-size: 0.8rem; color: var(--text-muted);">0 محفوظة</span>
-                        </div>
-                        <div id="nb-saved-notebooks-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                <!-- Saved Notebooks Card (Always ON TOP above Camera/Gallery/PDF upload buttons) -->
+                <div id="nb-saved-notebooks-card" class="card" style="margin-bottom: 18px; padding: 16px; background: rgba(0, 229, 255, 0.06); border: 1px solid rgba(0, 229, 255, 0.28); border-radius: 12px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                        <strong style="color: #00e5ff; font-size: 1rem;"><i class="fa-solid fa-bookmark"></i> الكتب والملازم المحفوظة</strong>
+                        <span id="nb-saved-count" style="font-size: 0.82rem; color: var(--text-muted);">0 محفوظة</span>
                     </div>
+                    <div id="nb-saved-notebooks-list" style="display: flex; flex-direction: column; gap: 8px;">
+                        <p style="margin: 0; font-size: 0.88rem; color: var(--text-muted); line-height: 1.55;">لسه مفيش كتب أو ملازم محفوظة — لما ترفع PDF أو تصوّر صفحة أو تلصق نص من تحت هيتحفظ هنا أوتوماتيك عشان ترجع له في أي وقت.</p>
+                    </div>
+                </div>
 
-                    <!-- Loaded Document Info Bar (Also placed ABOVE Upload Zone when active) -->
+                <!-- Source / File Upload Card (Camera, Gallery, PDF buttons below Saved Books) -->
+                <div class="card nb-source-card" style="margin-bottom:25px; border:1px solid rgba(0,229,255,0.25); background:linear-gradient(135deg, rgba(6,17,36,0.7), rgba(13,38,80,0.7));">
+                    <!-- Loaded Document Info Bar -->
                     <div id="nb-doc-info" style="display:none; margin-bottom:15px; padding:12px 16px; background:rgba(0,229,255,0.08); border-radius:10px; border:1px solid rgba(0,229,255,0.3); align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
                         <div style="display:flex; align-items:center; gap:10px;">
                             <i class="fa-solid fa-circle-check" style="color:#2ed573; font-size:1.3rem;"></i>
