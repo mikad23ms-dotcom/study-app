@@ -249,7 +249,7 @@ textarea { width: 100%; height: 200px; padding: 15px; border-radius: 8px; border
 .filter-btn { background: transparent; border: 1px solid var(--primary-color); color: var(--primary-color); padding: 6px 15px; border-radius: 20px; cursor: pointer; }
 .filter-btn.active, .filter-btn:hover { background: var(--primary-color); color: white; }
 
-@media (max-width: 768px) {
+@media screen and (max-width: 768px) {
     body { height: 100% !important; max-height: 100dvh !important; overflow: hidden !important; display: flex !important; flex-direction: column !important; }
     .app-container { flex: 1 !important; overflow: hidden !important; display: flex !important; flex-direction: column !important; min-height: 0 !important; height: auto !important; }
     .main-content { flex: 1 !important; overflow-y: auto !important; padding: 15px !important; padding-bottom: 90px !important; height: auto !important; -webkit-overflow-scrolling: touch !important; }
@@ -1074,7 +1074,7 @@ body[data-theme="dark"]::after {
 
 
 /* --- Bulletproof Mobile Scroll Fix --- */
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
     html, body {
         height: 100vh !important;
         height: 100dvh !important;
@@ -1103,7 +1103,7 @@ body[data-theme="dark"]::after {
 /* ======================================================== */
 /* --- FIXED BOTTOM NAVIGATION BAR CONTAINER (MOBILE PWA) --- */
 /* ======================================================== */
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
     .bottom-nav,
     .mobile-bottom-nav {
         position: fixed !important;
@@ -3573,7 +3573,7 @@ input[type="time"] {
     flex-wrap: wrap;
 }
 
-@media (max-width: 768px) {
+@media screen and (max-width: 768px) {
     #printable-exam-sheet,
     #printable-lesson-sheet {
         padding: 16px 14px !important;
@@ -3648,31 +3648,390 @@ input[type="time"] {
     z-index: 1;
 }
 
+.exam-section-heading {
+    font-weight: 900;
+    font-size: 1.04rem;
+    color: #0f172a;
+    background: #f8fafc;
+    border-right: 4px solid #0284c7;
+    padding: 6px 12px;
+    border-radius: 6px;
+    margin: 14px 0 10px;
+}
+.exam-question-block {
+    margin: 0 0 8px;
+    padding: 6px 0 8px;
+    border-bottom: 1px dashed #e2e8f0;
+}
+.exam-question-block:last-child {
+    border-bottom: none;
+    margin-bottom: 0;
+}
+.exam-question-stem {
+    font-weight: 700;
+    color: #0f172a;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+.exam-q-badge {
+    background: #00e5ff;
+    color: #020d1a;
+    padding: 1px 8px;
+    border-radius: 6px;
+    font-size: 0.86rem;
+    font-weight: 800;
+    flex-shrink: 0;
+}
+.exam-q-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.exam-question-choices {
+    padding-right: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.exam-question-choice {
+    color: #334155;
+    font-size: 0.96rem;
+    line-height: 1.58;
+}
+.exam-choice-letter {
+    color: #0284c7;
+    font-weight: 800;
+}
+.exam-question-extras {
+    padding-right: 24px;
+    color: #334155;
+}
+.exam-intro-line {
+    margin: 4px 0;
+    color: #1e293b;
+}
+
+@page {
+    size: A4;
+    margin: 12mm;
+}
+
 @media print {
-    body * {
-        visibility: hidden !important;
+    .no-print {
+        display: none !important;
     }
-    #printable-exam-sheet, #printable-exam-sheet *,
-    #printable-certificate-sheet, #printable-certificate-sheet *,
-    #printable-lesson-sheet, #printable-lesson-sheet * {
-        visibility: visible !important;
-    }
+
     #printable-exam-sheet,
     #printable-certificate-sheet,
     #printable-lesson-sheet {
-        position: fixed !important;
-        left: 0 !important;
-        top: 0 !important;
-        width: 100vw !important;
-        height: 100vh !important;
+        position: static !important;
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
         margin: 0 !important;
-        padding: 15mm !important;
+        padding: 4mm 6mm !important;
+        overflow: visible !important;
+        border-radius: 0 !important;
         box-shadow: none !important;
         background: #fff !important;
         color: #000 !important;
-        z-index: 999999 !important;
+        box-sizing: border-box !important;
     }
-    .no-print {
+
+    #printable-exam-sheet .exam-watermark {
+        position: fixed !important;
+        top: 50% !important;
+        left: 50% !important;
+        transform: translate(-50%, -50%) rotate(-30deg) !important;
+        pointer-events: none !important;
+        opacity: 0.08 !important;
+        z-index: 0 !important;
+    }
+
+    #printable-exam-sheet .exam-sheet-header,
+    #printable-exam-sheet .exam-student-info-bar,
+    #printable-exam-sheet #exam-questions-content,
+    #printable-exam-sheet .exam-sheet-footer {
+        position: relative;
+        z-index: 1;
+    }
+
+    #printable-exam-sheet .exam-sheet-header {
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        text-align: initial !important;
+        margin-bottom: 10px !important;
+        padding-bottom: 8px !important;
+        gap: 10px !important;
+    }
+
+    #printable-exam-sheet .exam-sheet-col,
+    #printable-exam-sheet .exam-sheet-col-right,
+    #printable-exam-sheet .exam-sheet-col-center,
+    #printable-exam-sheet .exam-sheet-col-left {
+        width: auto !important;
+        flex: 1 1 0 !important;
+    }
+
+    #printable-exam-sheet .exam-sheet-col-right {
+        text-align: right !important;
+    }
+
+    #printable-exam-sheet .exam-sheet-col-center {
+        text-align: center !important;
+    }
+
+    #printable-exam-sheet .exam-sheet-col-left {
+        text-align: left !important;
+    }
+
+    #printable-exam-sheet .exam-student-info-bar {
+        flex-direction: row !important;
+        margin-bottom: 10px !important;
+        padding: 6px 10px !important;
+        font-size: 0.86rem !important;
+    }
+
+    #printable-exam-sheet #exam-questions-content {
+        font-size: 0.86rem !important;
+        line-height: 1.44 !important;
+    }
+
+    #printable-exam-sheet .exam-question-block {
+        margin: 0 0 4px !important;
+        padding: 2px 0 4px !important;
+    }
+
+    #printable-exam-sheet .exam-question-block:last-child {
+        margin-bottom: 0 !important;
+        padding-bottom: 0 !important;
+        border-bottom: none !important;
+    }
+
+    #printable-exam-sheet .exam-question-stem {
+        margin-bottom: 2px !important;
+    }
+
+    #printable-exam-sheet .exam-question-choices {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 1px 16px !important;
+        padding-right: 18px !important;
+    }
+
+    #printable-exam-sheet .exam-question-choice {
+        font-size: 0.84rem !important;
+        line-height: 1.4 !important;
+    }
+
+    #printable-exam-sheet .exam-sheet-footer {
+        margin-top: 8px !important;
+        padding-top: 6px !important;
+        font-size: 0.82rem !important;
+    }
+
+    .exam-sheet-header,
+    .exam-student-info-bar,
+    .exam-sheet-footer,
+    .exam-question-block {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+
+    .exam-section-heading,
+    #printable-exam-sheet h1,
+    #printable-exam-sheet h2,
+    #printable-exam-sheet h3,
+    #printable-exam-sheet h4,
+    #printable-lesson-sheet h1,
+    #printable-lesson-sheet h2,
+    #printable-lesson-sheet h3,
+    #printable-lesson-sheet h4 {
+        page-break-after: avoid !important;
+        break-after: avoid !important;
+    }
+
+    /* Isolate #printable-exam-sheet cleanly without leaving visibility:hidden vertical blanks */
+    html:has(body.printing-exam-sheet),
+    html:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])),
+    html:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])),
+    html:has(body.printing-lesson-sheet),
+    html:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner:not([style*="display: none"]):not([style*="display:none"]) #tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) {
+        position: static !important;
+        top: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        left: auto !important;
+        width: auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+        background: #fff !important;
+    }
+
+    body.printing-exam-sheet,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])),
+    body.printing-lesson-sheet,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner:not([style*="display: none"]):not([style*="display:none"]) #tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) {
+        position: static !important;
+        top: auto !important;
+        right: auto !important;
+        bottom: auto !important;
+        left: auto !important;
+        width: auto !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+        display: block !important;
+        background: #fff !important;
+        background-image: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    body::before,
+    body::after {
+        display: none !important;
+    }
+
+    .mobile-bottom-nav,
+    #student-bottom-nav,
+    #teacher-bottom-nav {
+        display: none !important;
+    }
+
+    body.printing-exam-sheet > :not(.app-container),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) > :not(.app-container),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) > :not(.app-container),
+    body.printing-lesson-sheet > :not(.app-container),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner:not([style*="display: none"]):not([style*="display:none"]) #tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) > :not(.app-container),
+    body.printing-exam-sheet .app-container > :not(.main-content),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) .app-container > :not(.main-content),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) .app-container > :not(.main-content),
+    body.printing-lesson-sheet .app-container > :not(.main-content),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner:not([style*="display: none"]):not([style*="display:none"]) #tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) .app-container > :not(.main-content),
+    body.printing-exam-sheet .main-content > :not(#teacher-dashboard),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) .main-content > :not(#teacher-dashboard),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) .main-content > :not(#teacher-dashboard),
+    body.printing-lesson-sheet .main-content > :not(#teacher-dashboard),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner:not([style*="display: none"]):not([style*="display:none"]) #tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) .main-content > :not(#teacher-dashboard),
+    body.printing-exam-sheet #teacher-dashboard > :not(#teacher-pane-exams),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) #teacher-dashboard > :not(#teacher-pane-exams),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) #teacher-dashboard > :not(#teacher-pane-exams),
+    body.printing-lesson-sheet #teacher-dashboard > :not(#teacher-pane-exams),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner:not([style*="display: none"]):not([style*="display:none"]) #tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) #teacher-dashboard > :not(#teacher-pane-exams) {
+        display: none !important;
+    }
+
+    body.printing-exam-sheet #teacher-pane-exams > .card > :not(#texam-result-container),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) #teacher-pane-exams > .card > :not(#texam-result-container),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) #teacher-pane-exams > .card > :not(#texam-result-container),
+    body.printing-exam-sheet #texam-result-container > :not(#printable-exam-sheet),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) #texam-result-container > :not(#printable-exam-sheet),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]):has(#texam-result-container:not([style*="display: none"]):not([style*="display:none"])) #texam-result-container > :not(#printable-exam-sheet) {
+        display: none !important;
+    }
+
+    body.printing-lesson-sheet #teacher-pane-exams > .card > :not(#subpane-lesson-planner),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner:not([style*="display: none"]):not([style*="display:none"]) #tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) #teacher-pane-exams > .card > :not(#subpane-lesson-planner),
+    body.printing-lesson-sheet #subpane-lesson-planner > :not(#tlesson-result-container),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner:not([style*="display: none"]):not([style*="display:none"]) #tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) #subpane-lesson-planner > :not(#tlesson-result-container),
+    body.printing-lesson-sheet #tlesson-result-container > :not(#printable-lesson-sheet),
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner:not([style*="display: none"]):not([style*="display:none"]) #tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) #tlesson-result-container > :not(#printable-lesson-sheet) {
+        display: none !important;
+    }
+
+    body.printing-exam-sheet .app-container,
+    body.printing-exam-sheet .main-content,
+    body.printing-exam-sheet #teacher-dashboard,
+    body.printing-exam-sheet #teacher-pane-exams,
+    body.printing-exam-sheet #teacher-pane-exams > .card,
+    body.printing-exam-sheet #texam-result-container,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]) .app-container,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]) .main-content,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]) #teacher-dashboard,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]) #teacher-pane-exams,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]) #teacher-pane-exams > .card,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display: none"]) #texam-result-container,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]) .app-container,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]) .main-content,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]) #teacher-dashboard,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]) #teacher-pane-exams,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]) #teacher-pane-exams > .card,
+    body:has(#teacher-dashboard.active-page #teacher-pane-exams.active #subpane-lesson-planner[style*="display:none"]) #texam-result-container,
+    body.printing-lesson-sheet .app-container,
+    body.printing-lesson-sheet .main-content,
+    body.printing-lesson-sheet #teacher-dashboard,
+    body.printing-lesson-sheet #teacher-pane-exams,
+    body.printing-lesson-sheet #teacher-pane-exams > .card,
+    body.printing-lesson-sheet #subpane-lesson-planner,
+    body.printing-lesson-sheet #tlesson-result-container,
+    body:has(#tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) .app-container,
+    body:has(#tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) .main-content,
+    body:has(#tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) #teacher-dashboard,
+    body:has(#tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) #teacher-pane-exams,
+    body:has(#tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) #teacher-pane-exams > .card,
+    body:has(#tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) #subpane-lesson-planner,
+    body:has(#tlesson-result-container:not([style*="display: none"]):not([style*="display:none"])) #tlesson-result-container {
+        position: static !important;
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        animation: none !important;
+        transform: none !important;
+    }
+
+    /* Isolate #printable-certificate-sheet cleanly */
+    body.printing-cert-sheet > :not(#teacher-certificate-modal),
+    body:has(#teacher-certificate-modal[style*="display: flex"]) > :not(#teacher-certificate-modal),
+    body:has(#teacher-certificate-modal[style*="display: block"]) > :not(#teacher-certificate-modal) {
+        display: none !important;
+    }
+
+    body.printing-cert-sheet,
+    body:has(#teacher-certificate-modal[style*="display: flex"]),
+    body:has(#teacher-certificate-modal[style*="display: block"]),
+    html:has(body.printing-cert-sheet),
+    html:has(#teacher-certificate-modal[style*="display: flex"]),
+    html:has(#teacher-certificate-modal[style*="display: block"]),
+    #teacher-certificate-modal,
+    #teacher-certificate-modal .modal-content {
+        position: static !important;
+        display: block !important;
+        width: 100% !important;
+        max-width: 100% !important;
+        height: auto !important;
+        min-height: 0 !important;
+        max-height: none !important;
+        overflow: visible !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        background: #fff !important;
+    }
+
+    #teacher-certificate-modal .close {
         display: none !important;
     }
 }
