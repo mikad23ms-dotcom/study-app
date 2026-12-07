@@ -389,7 +389,8 @@
                 </button>
                 <div class="developer-credit" style="margin-top: 15px; text-align: center; font-size: 0.85rem; color: var(--text-muted); padding: 10px; background: var(--bg-color); border-radius: 8px; border: 1px solid var(--border-color); user-select: none;">
                     <i class="fa-solid fa-code"></i> Developer: <strong style="color: var(--primary-color); font-size: 1rem;" id="secret-admin-btn">Eng. Malak Adel Abdelhamid</strong>
-                    <div style="margin-top: 5px; font-size: 0.75rem;"><i class="fa-regular fa-copyright"></i> 2026 All Rights Reserved</div>
+                    <div style="margin-top: 5px; font-size: 0.78rem; font-weight: 800; color: var(--primary-color);">الإصدار: <span id="app-version-badge">v2.0.15</span></div>
+                    <div style="margin-top: 4px; font-size: 0.75rem;"><i class="fa-regular fa-copyright"></i> 2026 All Rights Reserved</div>
                 </div>
             </div>
         </nav>
@@ -445,6 +446,7 @@
                     </h1>
                     <p id="teacher-sub-title" style="margin: 6px 0 0; color: var(--text-muted); font-size: 0.92rem;">
                         منصة المعلم الذكية: صانع الامتحانات بالـ AI، دفتر السنتر، وإرسال التقارير لأولياء الأمور
+                        <span id="teacher-version-badge" style="display: inline-block; margin-right: 6px; font-size: 0.74rem; padding: 2px 8px; border-radius: 10px; background: rgba(0,229,255,0.14); color: #00e5ff; border: 1px solid rgba(0,229,255,0.35); vertical-align: middle;">v2.0.15</span>
                     </p>
                 </div>
                 <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
@@ -957,12 +959,15 @@
                                 <option value="all">جميع الاختبارات المنشورة</option>
                             </select>
                         </div>
-                        <div id="live-exam-share-chip" style="display: none; align-items: center; gap: 8px;">
+                        <div id="live-exam-share-chip" style="display: none; align-items: center; gap: 8px; flex-wrap: wrap;">
                             <button onclick="copyCurrentExamLink()" class="btn" style="background: rgba(0, 229, 255, 0.15); color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.3); font-size: 0.8rem; padding: 6px 12px; border-radius: 8px; cursor: pointer;">
                                 <i class="fa-regular fa-copy"></i> نسخ رابط الامتحان
                             </button>
                             <button onclick="shareCurrentExamWhatsApp()" class="btn" style="background: #25d366; color: #020d1a; font-weight: bold; font-size: 0.8rem; padding: 6px 12px; border-radius: 8px; border: none; cursor: pointer;">
                                 <i class="fa-brands fa-whatsapp"></i> مشاركة بالجروب 📲
+                            </button>
+                            <button type="button" id="btn-delete-selected-live-exam" onclick="deletePublishedExamFromLiveResults()" class="btn" style="background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); font-weight: bold; font-size: 0.8rem; padding: 6px 12px; border-radius: 8px; cursor: pointer;">
+                                <i class="fa-solid fa-trash"></i> حذف الامتحان من السحابة
                             </button>
                         </div>
                     </div>
@@ -4297,9 +4302,6 @@
 
             try {
                 if (typeof firebase === 'undefined' || typeof firebase.database !== 'function') return;
-                if (typeof window.ensureFirebaseAuth === 'function') {
-                    await window.ensureFirebaseAuth();
-                }
 
                 const rtdb = firebase.database();
                 const commentsRef = rtdb.ref('comments');
@@ -4368,9 +4370,59 @@
                         if (notice) notice.style.display = 'none';
                     };
 
-                    commentsRef.on('value', renderCommentsSnapshot, (err) => {
-                        console.log("RTDB comments listen requires auth:", err && err.code ? err.code : err);
-                    });
+                    let commentsListenerAttached = false;
+                    let retriedTokenOnce = false;
+                    const detachCommentsListener = () => {
+                        if (!commentsListenerAttached) return;
+                        commentsListenerAttached = false;
+                        try { commentsRef.off('value', renderCommentsSnapshot); } catch (e) {}
+                    };
+                    const attachCommentsListenerForUser = async (user) => {
+                        if (!user) {
+                            detachCommentsListener();
+                            return;
+                        }
+                        try {
+                            await user.getIdToken();
+                        } catch (e) {
+                            return;
+                        }
+                        if (commentsListenerAttached) return;
+                        commentsListenerAttached = true;
+                        commentsRef.on('value', renderCommentsSnapshot, async (err) => {
+                            detachCommentsListener();
+                            if (err && err.code === 'PERMISSION_DENIED' && !retriedTokenOnce && firebase.auth().currentUser) {
+                                retriedTokenOnce = true;
+                                try {
+                                    await firebase.auth().currentUser.getIdToken(true);
+                                    setTimeout(() => {
+                                        if (firebase.auth().currentUser) attachCommentsListenerForUser(firebase.auth().currentUser);
+                                    }, 300);
+                                    return;
+                                } catch (tokenErr) {}
+                            }
+                            if (notice) {
+                                notice.style.display = 'block';
+                                notice.innerText = 'تعذر تحميل التعليقات حالياً لعدم توفر صلاحية الاتصال.';
+                            }
+                        });
+                    };
+
+                    if (typeof firebase.auth === 'function') {
+                        firebase.auth().onAuthStateChanged((user) => {
+                            if (user) {
+                                attachCommentsListenerForUser(user);
+                            } else {
+                                detachCommentsListener();
+                            }
+                        });
+                        if (firebase.auth().currentUser) {
+                            await attachCommentsListenerForUser(firebase.auth().currentUser);
+                        } else if (typeof window.ensureFirebaseAuth === 'function') {
+                            const usr = await window.ensureFirebaseAuth();
+                            if (usr) await attachCommentsListenerForUser(usr);
+                        }
+                    }
 
                     form.addEventListener('submit', async (e) => {
                         e.preventDefault();

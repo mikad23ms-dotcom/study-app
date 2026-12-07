@@ -42,7 +42,14 @@ service cloud.firestore {
 
       match /submissions/{subId} {
         allow read, create: if isSignedIn();
-        allow update, delete: if isOwner();
+        allow update, delete: if isOwner() || (
+          isSignedIn() && (
+            !exists(/databases/$(database)/documents/published_exams/$(examId))
+            || !('ownerUid' in get(/databases/$(database)/documents/published_exams/$(examId)).data)
+            || get(/databases/$(database)/documents/published_exams/$(examId)).data.ownerUid == ''
+            || get(/databases/$(database)/documents/published_exams/$(examId)).data.ownerUid == request.auth.uid
+          )
+        );
       }
     }
   }

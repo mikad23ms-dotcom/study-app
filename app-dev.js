@@ -1,4 +1,20 @@
 
+// --- App Version Single Source of Truth ---
+const APP_VERSION = '2.0.15';
+window.APP_VERSION = APP_VERSION;
+
+function isCompatibleStudyAppVersion(rawVer) {
+    const s = String(rawVer || '').trim();
+    return s === APP_VERSION || s.startsWith('2.');
+}
+
+window.syncAppVersionBadges = function() {
+    ['app-version-badge', 'teacher-version-badge'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.innerText = 'v' + APP_VERSION;
+    });
+};
+
 // --- HTML Escaping Utility (XSS Defense) ---
 // --- Shared Input Validation, Honorific, Time & Print Helpers ---
 function normalizeDigitsToAscii(str) {
@@ -182,7 +198,7 @@ window.isCurrentInAppAccountOwner = function() {
         if (!window.isAdminAuthenticated()) return false;
         const currentUid = String(localStorage.getItem('study_userid') || studyUserId || '').trim();
         const boundUid = String(localStorage.getItem('study_admin_owner_userid') || '').trim();
-        const hasInAppProfile = !!(localStorage.getItem('study_username') && localStorage.getItem('study_app_version') === '2.0');
+        const hasInAppProfile = !!(localStorage.getItem('study_username') && isCompatibleStudyAppVersion(localStorage.getItem('study_app_version')));
         if (!hasInAppProfile || !currentUid || !boundUid) return false;
         return currentUid === boundUid;
     } catch (e) {
@@ -247,7 +263,7 @@ if (auth) {
 
         // If Firebase retained an owner session while local account was switched or unregistered, revoke it
         if (window.isAdminAuthenticated() && !window.isCurrentInAppAccountOwner()) {
-            const hasInAppProfile = !!(localStorage.getItem('study_username') && localStorage.getItem('study_app_version') === '2.0');
+            const hasInAppProfile = !!(localStorage.getItem('study_username') && isCompatibleStudyAppVersion(localStorage.getItem('study_app_version')));
             if (!hasInAppProfile || localStorage.getItem('study_admin_owner_userid')) {
                 localStorage.removeItem('study_admin_owner_userid');
                 auth.signOut().catch(() => {});
@@ -275,6 +291,10 @@ let studyUserId = localStorage.getItem('study_userid');
 let studyStage = localStorage.getItem('study_stage') || '';
 let studySpecialty = localStorage.getItem('study_specialty') || '';
 let appVersion = localStorage.getItem('study_app_version') || '1.0';
+if (studyUsername && studyStage && isCompatibleStudyAppVersion(appVersion) && appVersion !== APP_VERSION) {
+    appVersion = APP_VERSION;
+    try { localStorage.setItem('study_app_version', APP_VERSION); } catch (e) {}
+}
 
 function normalizeExamCodeInput(rawCode) {
     let cleanCode = String(rawCode || '').trim().toUpperCase();
@@ -297,7 +317,7 @@ try {
     }
 } catch (e) {}
 
-if (!studyUsername || !studyStage || appVersion !== '2.0') {
+if (!studyUsername || !studyStage || !isCompatibleStudyAppVersion(appVersion)) {
     // If the user already has a name from the old version, pre-fill it so they don't lose it
     if(studyUsername && studyUsername !== 'طالب') {
         document.getElementById('onboard-name').value = studyUsername;
@@ -423,7 +443,7 @@ window.saveOnboarding = async () => {
     }
     localStorage.setItem('study_specialty', studySpecialty);
     localStorage.setItem('study_role', role);
-    localStorage.setItem('study_app_version', '2.0');
+    localStorage.setItem('study_app_version', APP_VERSION);
     localStorage.setItem('study_first_joined', new Date().toISOString());
     localStorage.setItem('study_last_login_time', new Date().toISOString());
     localStorage.setItem('study_login_count', '1');
@@ -812,7 +832,7 @@ window.restoreFromCloud = async function() {
             localStorage.setItem('study_flashcards', JSON.stringify(flashcards));
         }
 
-        localStorage.setItem('study_app_version', '2.0');
+        localStorage.setItem('study_app_version', APP_VERSION);
 
         if (typeof renderAll === 'function') renderAll();
         if (typeof initChallengeDashboard === 'function') initChallengeDashboard();
@@ -5296,8 +5316,8 @@ window.submitAdminFirebaseLogin = async function(e) {
             studyUsername = 'Eng. Malak Adel';
             localStorage.setItem('study_username', studyUsername);
         }
-        if (!localStorage.getItem('study_app_version')) {
-            localStorage.setItem('study_app_version', '2.0');
+        if (!isCompatibleStudyAppVersion(localStorage.getItem('study_app_version'))) {
+            localStorage.setItem('study_app_version', APP_VERSION);
         }
         if (!localStorage.getItem('study_stage')) {
             studyStage = 'ثانوي';
@@ -13128,6 +13148,7 @@ window.initRoleInterface = function() {
         if (typeof restoreTeacherExamDraft === 'function') restoreTeacherExamDraft();
         if (typeof populateLiveExamDropdown === 'function') populateLiveExamDropdown();
         if (typeof renderTeacherMyDataPane === 'function') renderTeacherMyDataPane();
+        if (typeof window.syncAppVersionBadges === 'function') window.syncAppVersionBadges();
 
         const exCount = localStorage.getItem('study_teacher_exams_count') || '0';
         const exBadge = document.getElementById('teacher-exams-count');
@@ -17151,12 +17172,36 @@ async function exportPrintableElementAsImage({ sourceEl, title, subtitle, filena
             logging: false
         });
         const dataUrl = canvas.toDataURL('image/png');
+        const pngBlob = await new Promise(resolve => {
+            if (typeof canvas.toBlob === 'function') {
+                canvas.toBlob(b => resolve(b), 'image/png');
+            } else {
+                resolve(null);
+            }
+        }) || (() => {
+            const parts = dataUrl.split(',');
+            const bin = atob(parts[1] || '');
+            const bytes = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+            return new Blob([bytes], { type: 'image/png' });
+        })();
+
+        const targetName = String(filename || 'study-plan.png').endsWith('.png')
+            ? String(filename || 'study-plan.png')
+            : (String(filename || 'study-plan') + '.png');
+        const blobUrl = URL.createObjectURL(pngBlob);
         const link = document.createElement('a');
-        link.href = dataUrl;
-        link.download = filename || 'study-plan.png';
+        link.href = blobUrl;
+        link.download = targetName;
+        link.rel = 'noopener';
+        link.style.display = 'none';
         document.body.appendChild(link);
         link.click();
-        link.remove();
+        setTimeout(() => {
+            try { link.remove(); } catch (e) {}
+            try { URL.revokeObjectURL(blobUrl); } catch (e) {}
+        }, 5000);
+
         window.lastExportedImageDataUrl = dataUrl;
         return true;
     } catch (err) {
@@ -17480,7 +17525,9 @@ window.publishOnlineStudentExam = async function() {
     const topic = (document.getElementById('texam-topic')?.value || '').trim();
     const teacherName = (document.getElementById('texam-teacher-name')?.value || '').trim() || localStorage.getItem('study_username') || 'معلم المادة';
     const duration = parseInt(document.getElementById('texam-duration')?.value || '30', 10);
-    const teacherCode = localStorage.getItem('study_teacher_code') || 'T-2026';
+    const teacherCode = (typeof window.ensureTeacherCode === 'function')
+        ? window.ensureTeacherCode()
+        : (localStorage.getItem('study_teacher_code') || 'T-2026');
 
     const phoneEl = document.getElementById('texam-phone');
     const rawPhone = phoneEl ? phoneEl.value.trim() : '';
@@ -18021,12 +18068,18 @@ function saveSubmissionToLocalStorage(exam, submissionObj) {
 }
 
 async function writeSubmissionToFirestore(examId, submissionObj) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('انقطع الاتصال بالإنترنت حالياً، يرجى استعادة الشبكة وإعادة المحاولة.');
+    }
     if (typeof db === 'undefined' || !db) {
         throw new Error('FIRESTORE_UNAVAILABLE');
     }
-    const usr = await ensureFirebaseAuth();
+    const usr = await Promise.race([
+        ensureFirebaseAuth(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('انتهت مهلة التحقق من الاتصال بالسيرفر')), 5000))
+    ]);
     if (!usr) {
-        throw new Error('AUTH_UNAVAILABLE');
+        throw new Error('تعذر الاتصال بخدمة المصادقة السحابية');
     }
     const targetDocId = String(examId || submissionObj.examId || submissionObj.examCode || '').trim();
     if (!targetDocId) {
@@ -18037,7 +18090,16 @@ async function writeSubmissionToFirestore(examId, submissionObj) {
         cloudSynced: true,
         submitterUid: usr.uid || ''
     };
-    await db.collection('published_exams').doc(targetDocId).collection('submissions').doc(submissionObj.id).set(payload);
+    const subDocRef = db.collection('published_exams').doc(targetDocId).collection('submissions').doc(submissionObj.id);
+    await Promise.race([
+        subDocRef.set(payload),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('تعذر إتمام الإرسال إلى السحابة خلال المهلة المحددة')), 7000))
+    ]);
+    // Ensure write actually reached Firestore servers and did not resolve only from local offline queue
+    await Promise.race([
+        subDocRef.get({ source: 'server' }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('لم يتأكد وصول النتيجة إلى الخادم السحابي بعد')), 7000))
+    ]);
     return payload;
 }
 
@@ -18328,13 +18390,112 @@ function launchCanvasConfetti() {
     render();
 }
 
+window.isExamOwnedByCurrentTeacher = function(exam) {
+    if (!exam || typeof exam !== 'object') return false;
+    const myCode = (localStorage.getItem('study_teacher_code') || '').trim().toUpperCase();
+    const exCode = String(exam.teacherCode || '').trim().toUpperCase();
+    if (myCode && exCode) {
+        return exCode === myCode;
+    }
+    const myUid = (typeof auth !== 'undefined' && auth && auth.currentUser) ? String(auth.currentUser.uid || '').trim() : '';
+    const exUid = String(exam.ownerUid || '').trim();
+    if (myUid && exUid) {
+        return exUid === myUid;
+    }
+    const myName = stripTeacherHonorific(localStorage.getItem('study_username') || '').trim().toLowerCase();
+    const exName = stripTeacherHonorific(exam.teacherName || '').trim().toLowerCase();
+    return !!(myName && exName && myName === exName);
+};
+
+window.getTeacherOwnPublishedExams = function() {
+    return getPublishedExams().filter(isExamOwnedByCurrentTeacher);
+};
+
+async function deleteDoc(docRef) {
+    if (!docRef || typeof docRef.delete !== 'function') {
+        throw new Error('INVALID_DOC_REF');
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('لا يمكن حذف الامتحان من السحابة أثناء انقطاع الإنترنت.');
+    }
+    return await Promise.race([
+        docRef.delete(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('انتهت مهلة الحذف من السحابة')), 9000))
+    ]);
+}
+window.deleteDoc = deleteDoc;
+
+window.deletePublishedExamFromCloudAndUi = async function(examId, { skipConfirm = false } = {}) {
+    const cleanId = String(examId || '').trim();
+    if (!cleanId) return false;
+    if (!skipConfirm && !confirm('هل تريد حذف هذا الامتحان وجميع تسليمات الطلاب الخاصة به نهائياً من السحابة؟')) {
+        return false;
+    }
+
+    if (typeof db !== 'undefined' && db) {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            alert('تعذر حذف الامتحان لعدم توفر اتصال بالإنترنت. يرجى الاتصال أولاً حتى يتم الحذف من السحابة.');
+            return false;
+        }
+        try {
+            const usr = await ensureFirebaseAuth();
+            if (!usr) {
+                alert('تعذر توثيق جلسة Firebase لحذف الامتحان من السحابة.');
+                return false;
+            }
+            const examRef = db.collection('published_exams').doc(cleanId);
+            const subsSnap = await examRef.collection('submissions').get({ source: 'server' });
+            for (const subDoc of subsSnap.docs) {
+                await deleteDoc(subDoc.ref);
+            }
+            await deleteDoc(examRef);
+        } catch (err) {
+            console.error('Cloud exam deletion failed:', err);
+            const code = err?.code || err?.message || 'error';
+            alert('تعذر حذف الامتحان أو تسليماته من السحابة (' + code + ')، لذلك لم يتم مسحه من الشاشة. تأكد من صلاحية قواعد Firestore والاتصال بالإنترنت.');
+            return false;
+        }
+    }
+
+    // Only remove locally and update UI AFTER cloud deletion succeeded!
+    savePublishedExams(getPublishedExams().filter(e => e && e.code !== cleanId && e.id !== cleanId));
+    try { localStorage.removeItem('study_exam_submissions_' + cleanId); } catch (e) {}
+    try {
+        const allSubs = JSON.parse(localStorage.getItem('study_all_exam_submissions') || '[]');
+        if (Array.isArray(allSubs)) {
+            localStorage.setItem('study_all_exam_submissions', JSON.stringify(
+                allSubs.filter(s => s && s.examCode !== cleanId && s.examId !== cleanId)
+            ));
+        }
+    } catch (e) {}
+
+    populateLiveExamDropdown('all');
+    if (typeof renderTeacherMyDataPane === 'function') renderTeacherMyDataPane();
+    if (document.getElementById('teacher-pane-live-results')?.classList.contains('active')) {
+        renderLiveExamSubmissions('all');
+    }
+    return true;
+};
+
+window.deletePublishedExamFromLiveResults = async function() {
+    const sel = document.getElementById('live-results-exam-select');
+    const code = sel ? sel.value : 'all';
+    if (!code || code === 'all') {
+        return alert('اختر الامتحان الذي تريد حذفه أولاً.');
+    }
+    const ok = await deletePublishedExamFromCloudAndUi(code, { skipConfirm: false });
+    if (ok) {
+        alert('تم حذف الامتحان وجميع تسليماته من السحابة والشاشة بنجاح 🗑️✅');
+    }
+};
+
 window.populateLiveExamDropdown = function(preferredCode) {
     const select = document.getElementById('live-results-exam-select');
     if (!select) return;
 
     const currentVal = preferredCode !== undefined ? preferredCode : (select.value || 'all');
-    const exams = getPublishedExams();
-    let html = '<option value="all">جميع الاختبارات المنشورة</option>';
+    const exams = getTeacherOwnPublishedExams();
+    let html = '<option value="all">جميع اختباراتك المنشورة</option>';
     exams.forEach(ex => {
         const val = ex.code || ex.id;
         html += '<option value="' + escapeHtml(val) + '">[' + escapeHtml(val) + '] ' + escapeHtml(ex.subject) + ' - ' + escapeHtml(ex.topic) + ' (' + escapeHtml(ex.stage) + ')</option>';
@@ -18346,21 +18507,21 @@ window.populateLiveExamDropdown = function(preferredCode) {
 };
 
 async function syncPublishedExamsFromCloud() {
-    if (typeof db === 'undefined' || !db) return getPublishedExams();
-    let localExams = getPublishedExams();
+    if (typeof db === 'undefined' || !db) return getTeacherOwnPublishedExams();
+    const localOwnExams = getTeacherOwnPublishedExams();
     try {
         const usr = await ensureFirebaseAuth();
-        if (!usr) return localExams;
+        if (!usr) return localOwnExams;
         const teacherCode = (localStorage.getItem('study_teacher_code') || '').trim();
-        const queries = [
-            db.collection('published_exams').where('ownerUid', '==', usr.uid).get().catch(() => null)
-        ];
+        const queries = [];
         if (teacherCode) {
             queries.push(db.collection('published_exams').where('teacherCode', '==', teacherCode).get().catch(() => null));
+        } else {
+            queries.push(db.collection('published_exams').where('ownerUid', '==', usr.uid).get().catch(() => null));
         }
         const snaps = await Promise.all(queries);
         const byCode = new Map();
-        localExams.forEach(ex => {
+        localOwnExams.forEach(ex => {
             const k = ex.code || ex.id;
             if (k) byCode.set(k, ex);
         });
@@ -18369,18 +18530,21 @@ async function syncPublishedExamsFromCloud() {
             snap.forEach(doc => {
                 const data = doc.data();
                 if (!data) return;
-                const k = data.code || data.id || doc.id;
+                const cand = { ...data, id: data.id || doc.id, code: data.code || doc.id };
+                if (!isExamOwnedByCurrentTeacher(cand)) return;
+                const k = cand.code || cand.id;
                 if (k && !byCode.has(k)) {
-                    byCode.set(k, { ...data, id: data.id || doc.id, code: data.code || doc.id });
+                    byCode.set(k, cand);
                 }
             });
         });
-        const merged = Array.from(byCode.values()).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
-        savePublishedExams(merged);
-        return merged;
+        const mergedOwn = Array.from(byCode.values()).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+        const otherTeachersCached = getPublishedExams().filter(ex => !isExamOwnedByCurrentTeacher(ex));
+        savePublishedExams([...mergedOwn, ...otherTeachersCached]);
+        return mergedOwn;
     } catch (e) {
         console.log('Error syncing published exams:', e);
-        return localExams;
+        return localOwnExams;
     }
 }
 
@@ -18396,6 +18560,8 @@ window.renderLiveExamSubmissions = async function(preferredCode) {
     populateLiveExamDropdown(selectedCode);
 
     const activeCode = select ? (select.value || 'all') : selectedCode;
+    const ownExams = getTeacherOwnPublishedExams();
+    const ownExamIds = new Set(ownExams.map(ex => String(ex.code || ex.id || '').trim().toUpperCase()).filter(Boolean));
 
     const shareChip = document.getElementById('live-exam-share-chip');
     if (shareChip) {
@@ -18405,12 +18571,19 @@ window.renderLiveExamSubmissions = async function(preferredCode) {
     let submissions = [];
     if (activeCode === 'all') {
         try {
-            submissions = JSON.parse(localStorage.getItem('study_all_exam_submissions') || '[]');
+            const rawAll = JSON.parse(localStorage.getItem('study_all_exam_submissions') || '[]');
+            submissions = Array.isArray(rawAll)
+                ? rawAll.filter(s => s && ownExamIds.has(String(s.examCode || s.examId || '').trim().toUpperCase()))
+                : [];
         } catch(e) {}
     } else {
-        try {
-            submissions = JSON.parse(localStorage.getItem('study_exam_submissions_' + activeCode) || '[]');
-        } catch(e) {}
+        if (!ownExamIds.has(String(activeCode).trim().toUpperCase())) {
+            submissions = [];
+        } else {
+            try {
+                submissions = JSON.parse(localStorage.getItem('study_exam_submissions_' + activeCode) || '[]');
+            } catch(e) {}
+        }
     }
     if (!Array.isArray(submissions)) submissions = [];
 
@@ -18418,8 +18591,7 @@ window.renderLiveExamSubmissions = async function(preferredCode) {
         try {
             await ensureFirebaseAuth();
             if (activeCode === 'all') {
-                const exams = getPublishedExams();
-                const examIds = Array.from(new Set(exams.map(ex => ex.id || ex.code).filter(Boolean))).slice(0, 25);
+                const examIds = Array.from(new Set(ownExams.map(ex => ex.id || ex.code).filter(Boolean))).slice(0, 25);
                 if (examIds.length > 0) {
                     const snaps = await Promise.all(
                         examIds.map(eid =>
@@ -18440,7 +18612,7 @@ window.renderLiveExamSubmissions = async function(preferredCode) {
                         }
                     });
                 }
-            } else {
+            } else if (ownExamIds.has(String(activeCode).trim().toUpperCase())) {
                 const snap = await db.collection('published_exams').doc(activeCode).collection('submissions').limit(50).get();
                 if (!snap.empty) {
                     const cloudSubs = [];
@@ -18638,7 +18810,7 @@ function launchPendingExamOrAdminFromUrl() {
         const urlParams = new URLSearchParams(window.location.search);
         const onboard = document.getElementById('onboarding-modal');
         const onboardOpen = onboard && onboard.style.display === 'flex';
-        const profileComplete = !!(localStorage.getItem('study_username') && localStorage.getItem('study_stage') && localStorage.getItem('study_app_version') === '2.0');
+        const profileComplete = !!(localStorage.getItem('study_username') && localStorage.getItem('study_stage') && isCompatibleStudyAppVersion(localStorage.getItem('study_app_version')));
 
         const rawExamParam = urlParams.get('exam') || sessionStorage.getItem('study_pending_exam_code') || window._pendingExamCode || '';
         const normExam = normalizeExamCodeInput(rawExamParam);
@@ -18693,6 +18865,7 @@ function launchPendingExamOrAdminFromUrl() {
 // Hook into DOMContentLoaded immediately with zero artificial delay
 window.addEventListener('DOMContentLoaded', () => {
     if (typeof window.initRoleInterface === 'function') window.initRoleInterface();
+    if (typeof window.syncAppVersionBadges === 'function') window.syncAppVersionBadges();
     if (typeof window.syncAdminUiAccess === 'function') window.syncAdminUiAccess();
     if (typeof window.initEgyptianPhoneValidation === 'function') window.initEgyptianPhoneValidation();
     if (typeof window.initNativeDialogLightDismiss === 'function') window.initNativeDialogLightDismiss();
@@ -19307,7 +19480,7 @@ window.renderTeacherMyDataPane = function() {
     if (!container) return;
 
     const students = getTeacherStudents();
-    const exams = getPublishedExams();
+    const exams = getTeacherOwnPublishedExams();
     const schedule = getTeacherSchedule();
     const groups = getTeacherGroups();
     const arch = getTeacherArchive();
@@ -19426,7 +19599,7 @@ window.archiveTeacherDataItem = function(category, rawId) {
         renderTeacherGradebook();
     } else if (category === 'exams') {
         const list = getPublishedExams();
-        const item = list.find(e => e.code === rawId || e.id === rawId);
+        const item = list.find(e => (e.code === rawId || e.id === rawId) && isExamOwnedByCurrentTeacher(e));
         if (!item) return;
         arch.exams.unshift({ ...item, archivedAt: new Date().toISOString() });
         savePublishedExams(list.filter(e => e.code !== rawId && e.id !== rawId));
@@ -19463,15 +19636,7 @@ window.deleteTeacherDataItemPermanent = async function(category, rawId) {
         saveTeacherStudents(getTeacherStudents().filter(s => s.id !== rawId));
         renderTeacherGradebook();
     } else if (category === 'exams') {
-        savePublishedExams(getPublishedExams().filter(e => e.code !== rawId && e.id !== rawId));
-        if (typeof db !== 'undefined' && db) {
-            try {
-                await ensureFirebaseAuth();
-                await db.collection('published_exams').doc(rawId).delete();
-            } catch (e) {}
-        }
-        populateLiveExamDropdown();
-        renderLiveExamSubmissions();
+        await deletePublishedExamFromCloudAndUi(rawId, { skipConfirm: true });
     } else if (category === 'schedule') {
         saveTeacherSchedule(getTeacherSchedule().filter(s => s.id !== rawId));
     } else if (category === 'groups') {
@@ -19707,7 +19872,7 @@ window.renderLiveNotSubmittedReport = function(explicitExamCode, explicitSubmiss
 
     const selectEl = document.getElementById('live-results-exam-select');
     const activeCode = explicitExamCode || (selectEl ? selectEl.value : 'all') || 'all';
-    const exams = getPublishedExams();
+    const exams = getTeacherOwnPublishedExams();
 
     if (activeCode === 'all') {
         if (countEl) countEl.innerText = 'اختر امتحاناً محدداً';

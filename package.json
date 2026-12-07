@@ -1,0 +1,12 @@
+{
+  "name": "study-app",
+  "version": "2.0.15",
+  "description": "",
+  "devDependencies": {
+    "@capacitor/android": "^5.7.8",
+    "@capacitor/cli": "^5.7.8",
+    "@capacitor/core": "^5.7.8",
+    "@capacitor/local-notifications": "^5.0.8",
+    "javascript-obfuscator": "^5.9.0"
+  }
+}
