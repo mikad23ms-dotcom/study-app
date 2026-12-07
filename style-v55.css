@@ -4400,6 +4400,57 @@ sup[dir="ltr"] {
         page-break-after: avoid !important;
         break-after: avoid !important;
     }
+
+    dialog,
+    dialog[open] {
+        display: none !important;
+    }
+
+    .exam-question-image,
+    .exam-question-image-wrap img {
+        max-width: 100% !important;
+        max-height: 58mm !important;
+        height: auto !important;
+        object-fit: contain !important;
+        border: 1px solid #cbd5e1 !important;
+        border-radius: 6px !important;
+        margin: 6px auto !important;
+        display: block !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+
+    body.printing-teacher-schedule-sheet > :not(#printable-teacher-schedule-sheet),
+    body.printing-student-result-sheet > :not(#printable-student-result-sheet),
+    body.printing-not-submitted-sheet > :not(#printable-not-submitted-sheet) {
+        display: none !important;
+    }
+
+    body.printing-teacher-schedule-sheet,
+    body.printing-student-result-sheet,
+    body.printing-not-submitted-sheet {
+        background: #fff !important;
+        background-image: none !important;
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        color: #0f172a !important;
+    }
+
+    body.printing-teacher-schedule-sheet #printable-teacher-schedule-sheet,
+    body.printing-student-result-sheet #printable-student-result-sheet,
+    body.printing-not-submitted-sheet #printable-not-submitted-sheet {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        background: #fff !important;
+        color: #0f172a !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
 }
 
 
@@ -6265,4 +6316,210 @@ div[id^="dmermaid"],
     margin: 2px 0;
     width: 100%;
     box-sizing: border-box;
+}
+
+/* --- Native Modal Dialog & Modern Validation Patterns --- */
+dialog.native-app-dialog {
+    margin: auto;
+    padding: 0;
+    border: 1.5px solid rgba(0, 229, 255, 0.45);
+    border-radius: 18px;
+    background: var(--card-bg, #0f172a);
+    color: var(--text-main, #f8fafc);
+    width: min(94vw, 820px);
+    max-width: 94vw;
+    max-height: 90dvh;
+    overflow: hidden;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.72);
+    direction: rtl;
+}
+
+dialog.native-app-dialog[open] {
+    display: flex;
+    flex-direction: column;
+}
+
+dialog.native-app-dialog:modal {
+    overscroll-behavior: contain;
+}
+
+dialog.native-app-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(2, 6, 23, 0.8);
+    backdrop-filter: blur(5px);
+}
+
+.native-dialog-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(15, 23, 42, 0.92);
+}
+
+.native-dialog-body {
+    padding: 18px 20px;
+    overflow-y: auto;
+    flex: 1 1 auto;
+    overscroll-behavior: contain;
+}
+
+.native-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 14px 20px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(15, 23, 42, 0.92);
+}
+
+.native-dialog-close-btn {
+    background: rgba(255, 255, 255, 0.08);
+    color: #cbd5e1;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 10px;
+    width: 36px;
+    height: 36px;
+    font-size: 1.25rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.native-dialog-close-btn:hover {
+    background: rgba(239, 68, 68, 0.2);
+    color: #fca5a5;
+}
+
+#printable-teacher-schedule-sheet,
+#printable-student-result-sheet,
+#printable-not-submitted-sheet {
+    display: none;
+}
+
+#print-preview-paper-wrap {
+    background: #334155;
+    border-radius: 12px;
+    padding: 16px;
+    overflow: auto;
+    max-height: 68dvh;
+}
+
+#print-preview-paper {
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 8px;
+    padding: 20px 24px;
+    width: min(100%, 794px);
+    margin: 0 auto;
+    box-shadow: 0 12px 35px rgba(0, 0, 0, 0.45);
+    direction: rtl;
+    text-align: right;
+}
+
+.exam-question-image-wrap {
+    margin: 10px 0 8px;
+    text-align: center;
+}
+
+.exam-question-image {
+    max-width: 100%;
+    max-height: 240px;
+    width: auto;
+    height: auto;
+    border-radius: 10px;
+    border: 1px solid rgba(148, 163, 184, 0.45);
+    object-fit: contain;
+    display: block;
+    margin: 0 auto;
+    background: #ffffff;
+}
+
+.exam-review-qcard {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1.5px solid rgba(255, 255, 255, 0.12);
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+}
+
+.exam-review-qcard.has-conflict {
+    border-color: #ef4444;
+    background: rgba(239, 68, 68, 0.09);
+}
+
+.error-msg {
+    display: none;
+    color: #fca5a5;
+    font-size: 0.8rem;
+    font-weight: 600;
+    margin-top: 5px;
+    text-align: right;
+}
+
+.error-msg.visible-error {
+    display: block;
+}
+
+:is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) {
+    border-color: #ef4444 !important;
+}
+
+:is(input, select, textarea):is(:user-invalid, .user-invalid-fallback) + .error-msg {
+    display: block;
+}
+
+[data-theme="light"] .error-msg {
+    color: #dc2626;
+}
+
+[data-theme="light"] dialog.native-app-dialog {
+    background: #ffffff;
+    color: #0f172a;
+}
+
+[data-theme="light"] .native-dialog-header,
+[data-theme="light"] .native-dialog-footer {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    clip-path: inset(50%) !important;
+    overflow: hidden !important;
+    width: 1px !important;
+    height: 1px !important;
+    margin: -1px !important;
+    padding: 0 !important;
+    border: 0 !important;
+    white-space: nowrap !important;
+}
+
+.my-data-tab-btn,
+.bulk-precheck-tab-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: var(--text-main);
+    border-radius: 10px;
+    padding: 8px 14px;
+    font-weight: 700;
+    font-size: 0.86rem;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.my-data-tab-btn.active,
+.bulk-precheck-tab-btn.active {
+    background: rgba(0, 229, 255, 0.18);
+    border-color: #00e5ff;
+    color: #00e5ff;
 }

@@ -13125,6 +13125,9 @@ window.initRoleInterface = function() {
         if (typeof renderTeacherSchedule === 'function') renderTeacherSchedule();
         if (typeof updateTodayTeacherScheduleWidget === 'function') updateTodayTeacherScheduleWidget();
         if (typeof renderSavedLessonPlans === 'function') renderSavedLessonPlans();
+        if (typeof restoreTeacherExamDraft === 'function') restoreTeacherExamDraft();
+        if (typeof populateLiveExamDropdown === 'function') populateLiveExamDropdown();
+        if (typeof renderTeacherMyDataPane === 'function') renderTeacherMyDataPane();
 
         const exCount = localStorage.getItem('study_teacher_exams_count') || '0';
         const exBadge = document.getElementById('teacher-exams-count');
@@ -13513,6 +13516,8 @@ window.switchTeacherTab = function(tabName, btnElement) {
             if (typeof filterTeacherLibrary === 'function') filterTeacherLibrary();
         } else if (tabName === 'live-results') {
             if (typeof renderLiveExamSubmissions === 'function') renderLiveExamSubmissions();
+        } else if (tabName === 'my-data') {
+            if (typeof renderTeacherMyDataPane === 'function') renderTeacherMyDataPane();
         }
     } catch(err) {
         console.error('Error switching teacher tab to ' + tabName, err);
@@ -13587,10 +13592,16 @@ window.generateTeacherExam = async function() {
     const count = parseInt(document.getElementById('texam-count').value) || 10;
     const topic = document.getElementById('texam-topic').value.trim();
     const teacherName = document.getElementById('texam-teacher-name').value.trim() || localStorage.getItem('study_username') || 'معلم المادة';
-    const phone = document.getElementById('texam-phone').value.trim() || '';
+    const phoneEl = document.getElementById('texam-phone');
+    const phoneRaw = phoneEl ? phoneEl.value.trim() : '';
 
     if (!subject) return alert('من فضلك حدد المادة الدراسية أولاً!');
     if (!topic) return alert('من فضلك اكتب عنوان الدرس أو موضوع الامتحان بدقة!');
+    const phoneRes = validateEgyptianPhone(phoneRaw, { required: false });
+    if (!phoneRes.valid) {
+        return markFieldInvalidAndFocus(phoneEl, phoneRes.error);
+    }
+    const phone = phoneRes.normalized || '';
 
     const loadingEl = document.getElementById('texam-loading');
     const errorEl = document.getElementById('texam-error-box');
@@ -13754,51 +13765,40 @@ window.generateTeacherExam = async function() {
             return;
         }
 
-        // Format Questions & Model Answers with real semantic math rendering and zero raw HTML/LaTeX
-        let formattedQuestions = typeof formatTeacherExamQuestionsHtml === 'function'
-            ? formatTeacherExamQuestionsHtml(questionsPart)
-            : formatExamMathSafeHtml(questionsPart).replace(/\n/g, '<br>');
+        // Parse into structured draft with auto-save + per-question image & editor support
+        const draftDuration = parseInt(document.getElementById('texam-duration')?.value || '30', 10) || 30;
+        const parsedDraftQuestions = (typeof parseExamTextToQuestions === 'function')
+            ? parseExamTextToQuestions(stripExamTokensToPlainText(questionsPart), stripExamTokensToPlainText(answerPart))
+            : [];
 
-        let formattedAnswers = typeof formatTeacherExamAnswersHtml === 'function'
-            ? formatTeacherExamAnswersHtml(answerPart)
-            : formatExamMathSafeHtml(answerPart).replace(/\n/g, '<br>');
-
-        // Populate Preview Sheet
-        document.getElementById('exam-questions-content').innerHTML = formattedQuestions;
-        document.getElementById('exam-model-answer-content').innerHTML = formattedAnswers;
-        window.lastGeneratedTeacherExamRaw = {
-            questionsPart: questionsPart,
-            answerPart: answerPart,
-            htmlSnapshot: document.getElementById('exam-questions-content').innerHTML,
-            ansSnapshot: document.getElementById('exam-model-answer-content').innerHTML,
-            subject: subject,
-            stage: stage,
-            topic: topic,
-            teacherName: teacherName,
-            count: count
+        const examDraft = {
+            id: 'draft_current',
+            subject,
+            stage,
+            type,
+            count,
+            duration: draftDuration,
+            topic,
+            teacherName,
+            phone,
+            questionsPart,
+            answerPart,
+            questions: parsedDraftQuestions.map((q, idx) => ({
+                num: q.num || (idx + 1),
+                question: q.question,
+                options: Array.isArray(q.options) ? q.options.slice() : [],
+                correctIndex: Number.isInteger(q.correctIndex) ? q.correctIndex : 0,
+                explanation: q.explanation || '',
+                imageData: ''
+            })),
+            sourceTextEdited: false,
+            updatedAt: new Date().toISOString()
         };
 
-        // Populate Printable Sheet Header & Dynamic Total Score (matching actual question count!)
-        const actualQCount = document.querySelectorAll('#exam-questions-content .exam-question-block').length || count;
-        const formatArabicMarksCount = (n) => {
-            if (n === 1) return 'درجة واحدة';
-            if (n === 2) return 'درجتان';
-            if (n >= 3 && n <= 10) return n + ' درجات';
-            return n + ' درجة';
-        };
-        const rawTeacherInput = document.getElementById('texam-teacher-name').value.trim() || localStorage.getItem('study_username') || 'معلم المادة';
-        const formalTeacherDisp = formatTeacherHonorificName(rawTeacherInput, 'معلم المادة');
-        document.getElementById('exam-print-stage').innerText = stage;
-        document.getElementById('exam-print-subject').innerText = 'المادة: ' + subject + ' (' + topic + ')';
-        document.getElementById('exam-print-teacher').innerText = 'إعداد: ' + formalTeacherDisp;
-        document.getElementById('exam-print-phone').innerText = phone ? ('هاتف: ' + phone) : '';
-        document.getElementById('exam-print-date').innerText = 'التاريخ: ' + new Date().toLocaleDateString('ar-EG');
-        document.getElementById('exam-watermark-text').innerText = stripTeacherHonorific(rawTeacherInput, 'معلم المادة') + (phone ? ' - ' + phone : '');
-        document.getElementById('exam-footer-teacher').innerText = formalTeacherDisp;
-        const totalScoreEl = document.getElementById('exam-print-total-score');
-        if (totalScoreEl) totalScoreEl.innerText = 'الدرجة الكلية: (' + formatArabicMarksCount(actualQCount) + ')';
-        const scoreDenomEl = document.getElementById('exam-print-score-denom');
-        if (scoreDenomEl) scoreDenomEl.innerText = '/ ' + actualQCount;
+        if (typeof saveTeacherExamDraft === 'function') saveTeacherExamDraft(examDraft);
+        if (typeof renderTeacherExamDraftToSheet === 'function') {
+            renderTeacherExamDraftToSheet(examDraft, { restored: false });
+        }
 
         // Increment saved exam counter
         let currCount = parseInt(localStorage.getItem('study_teacher_exams_count') || '0', 10) + 1;
@@ -14357,13 +14357,17 @@ window.sendParentReportWhatsApp = function(studentId) {
     const sessionDateRaw = dateInput && dateInput.value ? dateInput.value : new Date().toLocaleDateString('ar-EG');
     const sessionDate = formatDisplayDateArabic(sessionDateRaw);
 
-    let phone = (student.parentPhone || '').replace(/[^0-9]/g, '');
-    if (!phone) {
-        phone = prompt('من فضلك أدخل رقم هاتف ولي أمر الطالب (' + student.name + ') على واتساب:');
-        if (!phone) return;
-        student.parentPhone = phone;
-        saveTeacherStudents(list);
+    const phoneRes = validateEgyptianPhone(student.parentPhone, { required: true });
+    if (!phoneRes.valid) {
+        if (typeof openBulkWhatsAppPrecheckDialog === 'function') {
+            alert('رقم هاتف ولي أمر الطالب (' + student.name + ') غير مسجل أو غير صحيح! أضف الرقم الصحيح أولاً من القائمة.');
+            openBulkWhatsAppPrecheckDialog('no-phone', student.id);
+        } else {
+            alert(phoneRes.error);
+        }
+        return;
     }
+    let phone = phoneRes.normalized;
 
     if (phone.startsWith('01')) {
         phone = '2' + phone; // Egyptian international format
@@ -14400,19 +14404,11 @@ window.sendParentReportWhatsApp = function(studentId) {
     window.open("https://api.whatsapp.com/send?phone=" + phone + "&text=" + reportMessage, "_blank");
 };
 
-// Bulk absent WhatsApp broadcaster
+// Bulk absent WhatsApp broadcaster -> opens Pre-Send Checklist first
 window.sendBulkAbsentWhatsApp = function() {
-    let list = getTeacherStudents();
-    let absents = list.filter(s => !s.attended);
-    if (absents.length === 0) {
-        return alert('ما شاء الله! جميع الطلاب حاضرون اليوم ولا يوجد أي طالب غائب 🎉');
+    if (typeof openBulkWhatsAppPrecheckDialog === 'function') {
+        openBulkWhatsAppPrecheckDialog('absent');
     }
-    alert('يوجد (' + absents.length + ') طلاب غائبين اليوم.\nسيتم فتح واتساب لإرسال رسائل التنبيه لأولياء أمورهم تباعاً.');
-    absents.forEach((st, idx) => {
-        setTimeout(() => {
-            sendParentReportWhatsApp(st.id);
-        }, idx * 1000);
-    });
 };
 
 // 10. Bulk Import Students from WhatsApp/Excel
@@ -14972,8 +14968,18 @@ window.printTeacherGradebook = function() {
         </div>
     `;
 
+    if (typeof window.openPrintPreviewModal === 'function') {
+        window.openPrintPreviewModal({
+            title: 'معاينة كشف حضور وتسميع الحصة (A4)',
+            meta: 'المجموعة: ' + groupName + ' • عدد الطلاب: ' + filtered.length,
+            printClass: 'printing-attendance-sheet',
+            html: sheet.innerHTML
+        });
+        return true;
+    }
     if (typeof window.prepareSheetForPrint === 'function') window.prepareSheetForPrint('printing-attendance-sheet');
     window.print();
+    return true;
 };
 
 // 13. Classroom Quiz Timer (Offline Audio Synth Chime)
@@ -15082,6 +15088,16 @@ window.openStudentCertificate = function(studentId) {
 };
 
 window.printStudentCertificate = function() {
+    const cert = document.getElementById('printable-certificate-box');
+    if (cert && typeof window.openPrintPreviewModal === 'function') {
+        window.openPrintPreviewModal({
+            title: 'معاينة شهادة التقدير والتفوق (A4)',
+            meta: 'راجع بيانات الطالب والتوقيع قبل الطباعة أو الحفظ PDF',
+            printClass: 'printing-cert-sheet',
+            html: cert.outerHTML
+        });
+        return true;
+    }
     if (typeof window.prepareSheetForPrint === 'function') window.prepareSheetForPrint('printing-cert-sheet');
     window.print();
 };
@@ -15798,30 +15814,76 @@ window.printTeacherSchedule = function() {
     const teacherName = localStorage.getItem('study_username') || 'أستاذ المادة';
     const subject = localStorage.getItem('study_specialty') || 'المادة الدراسية';
 
-    let printWin = window.open('', '_blank');
-    if (!printWin) return alert('يرجى السماح بالنوافذ المنبثقة للطباعة');
-
-    let rowsHtml = TEACHER_DAYS_OF_WEEK.map(day => {
+    const rowsHtml = TEACHER_DAYS_OF_WEEK.map(day => {
         const daySessions = list.filter(s => s.day === day);
         if (daySessions.length === 0) {
             return `
-            <tr style="border-bottom: 1px solid #cbd5e1; height: 42px;">
-                <td style="padding: 8px 12px; font-weight: 800; background: #f8fafc; text-align: center; border: 1px solid #cbd5e1;">${day}</td>
-                <td colspan="4" style="padding: 8px 12px; text-align: center; color: #94a3b8; border: 1px solid #cbd5e1;">--- يوم إجازة / لا توجد حصص ---</td>
+            <tr style="border-bottom: 1px solid #cbd5e1; height: 40px;">
+                <td style="padding: 8px 10px; font-weight: 800; background: #f8fafc; text-align: center; border: 1px solid #cbd5e1;">${day}</td>
+                <td colspan="4" style="padding: 8px 10px; text-align: center; color: #64748b; border: 1px solid #cbd5e1;">--- يوم إجازة / لا توجد حصص ---</td>
             </tr>`;
         }
         return daySessions.map((s, idx) => `
-            <tr style="border-bottom: 1px solid #cbd5e1; height: 45px;">
-                ${idx === 0 ? `<td rowspan="${daySessions.length}" style="padding: 8px 12px; font-weight: 800; background: #f8fafc; text-align: center; border: 1px solid #cbd5e1; vertical-align: middle;">${day}</td>` : ''}
-                <td style="padding: 8px 12px; font-weight: bold; border: 1px solid #cbd5e1;">${escapeHtml(s.stage)}</td>
-                <td style="padding: 8px 12px; border: 1px solid #cbd5e1;">${escapeHtml(s.center)}</td>
-                <td style="padding: 8px 12px; text-align: center; font-family: monospace; font-weight: bold; border: 1px solid #cbd5e1;">${escapeHtml(s.startTime)} - ${escapeHtml(s.endTime)}</td>
-                <td style="padding: 8px 12px; text-align: center; border: 1px solid #cbd5e1; color: #16a34a; font-weight: bold;">مفعلة أسبوعياً (✓)</td>
+            <tr style="border-bottom: 1px solid #cbd5e1; height: 42px;">
+                ${idx === 0 ? `<td rowspan="${daySessions.length}" style="padding: 8px 10px; font-weight: 800; background: #f8fafc; text-align: center; border: 1px solid #cbd5e1; vertical-align: middle;">${day}</td>` : ''}
+                <td style="padding: 8px 10px; font-weight: bold; border: 1px solid #cbd5e1;">${escapeHtml(s.stage)}</td>
+                <td style="padding: 8px 10px; border: 1px solid #cbd5e1;">${escapeHtml(s.center)}</td>
+                <td style="padding: 8px 10px; text-align: center; font-family: monospace; font-weight: bold; border: 1px solid #cbd5e1;">${escapeHtml(s.startTime)} - ${escapeHtml(s.endTime)}</td>
+                <td style="padding: 8px 10px; text-align: center; border: 1px solid #cbd5e1; color: #16a34a; font-weight: bold;">مفعلة أسبوعياً (✓)</td>
             </tr>
         `).join('');
     }).join('');
 
     const formalSchedTeacher = formatTeacherHonorificName(teacherName, 'أستاذ المادة');
+    const html = `
+        <div style="border: 2px solid #d97706; padding: 18px; border-radius: 12px; color: #0f172a; background: #fff;">
+            <div style="text-align: center; border-bottom: 2px solid #d97706; padding-bottom: 12px; margin-bottom: 14px;">
+                <h2 style="margin: 0 0 4px 0; font-size: 1.3rem; color: #92400e;">جدول مواعيد الحصص الأسبوعية</h2>
+                <div style="font-size: 0.92rem; color: #334155;">إعداد: <strong>${escapeHtml(formalSchedTeacher)}</strong> • مادة: <strong>${escapeHtml(subject)}</strong></div>
+            </div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 0.88rem; direction: rtl;">
+                <thead>
+                    <tr style="background: #fffbeb; color: #92400e;">
+                        <th style="padding: 8px 10px; border: 1px solid #cbd5e1;">اليوم</th>
+                        <th style="padding: 8px 10px; border: 1px solid #cbd5e1;">الصف / المرحلة</th>
+                        <th style="padding: 8px 10px; border: 1px solid #cbd5e1;">المقر / السنتر</th>
+                        <th style="padding: 8px 10px; border: 1px solid #cbd5e1;">التوقيت</th>
+                        <th style="padding: 8px 10px; border: 1px solid #cbd5e1;">الحالة</th>
+                    </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
+            </table>
+        </div>
+    `;
+
+    let sheet = document.getElementById('printable-teacher-schedule-sheet');
+    if (!sheet) {
+        sheet = document.createElement('div');
+        sheet.id = 'printable-teacher-schedule-sheet';
+        document.body.appendChild(sheet);
+    }
+    sheet.innerHTML = html;
+
+    if (typeof window.openPrintPreviewModal === 'function') {
+        window.openPrintPreviewModal({
+            title: 'معاينة جدول مواعيد الحصص الأسبوعية (A4)',
+            meta: 'عدد الحصص المجدولة: ' + list.length,
+            printClass: 'printing-teacher-schedule-sheet',
+            html: html
+        });
+        return true;
+    }
+    if (typeof window.prepareSheetForPrint === 'function') window.prepareSheetForPrint('printing-teacher-schedule-sheet');
+    window.print();
+    return true;
+};
+
+window._legacyPrintTeacherScheduleUnused = function() {
+    let printWin = null;
+    if (!printWin) return alert('يرجى السماح بالنوافذ المنبثقة للطباعة');
+    const teacherName = localStorage.getItem('study_username') || 'أستاذ المادة';
+    const formalSchedTeacher = formatTeacherHonorificName(teacherName, 'أستاذ المادة');
+    let rowsHtml = '';
     printWin.document.write(`
         <!DOCTYPE html>
         <html dir="rtl" lang="ar">
@@ -16151,29 +16213,9 @@ window.setFeeFilter = function(filterType, btn) {
 };
 
 window.sendBulkFeeReminderWhatsApp = function() {
-    const students = getTeacherStudents();
-    const groupSelect = document.getElementById('teacher-group-select');
-    const currentGroup = groupSelect ? groupSelect.value : 'all';
-
-    const groupStudents = students.filter(s => currentGroup === 'all' || s.group === currentGroup);
-    const lateStudents = groupStudents.filter(s => (s.feeStatus === 'partial' || s.feeStatus === 'unpaid'));
-
-    if (lateStudents.length === 0) {
-        alert('رائع جداً! لا يوجد أي طلاب متأخرين في سداد المصروفات لهذه المجموعة 🎉');
-        return;
+    if (typeof openBulkWhatsAppPrecheckDialog === 'function') {
+        openBulkWhatsAppPrecheckDialog('fees');
     }
-
-    const teacherName = localStorage.getItem('study_username') || 'المعلم';
-    const subject = localStorage.getItem('study_specialty') || 'المادة الدراسية';
-    const groupLabel = currentGroup === 'all' ? 'مجموعاتنا التعليمية' : ('مجموعة ' + currentGroup);
-
-    const msg = encodeURIComponent(
-        `السلام عليكم ورحمة الله وبركاته، تحيات ${formatTeacherHonorificName(teacherName)} (معلم ${subject}) 🌸\n\n` +
-        `تذكير لطيف لأولياء أمورنا الكرام بخصوص استحقاق الاشتراك الشهري لـ (${groupLabel}).\n` +
-        `شاكرين ومقدرين جداً حسن تعاونكم المستمر ودعمكم الدائم لأبنائنا الطلاب للتميز والتفوق. 🌟`
-    );
-
-    window.open(`https://api.whatsapp.com/send?text=${msg}`, '_blank');
 };
 
 window.sendSingleFeeReminderWhatsApp = function(studentId) {
@@ -16969,7 +17011,10 @@ window.examTextHasMissingDiagramRef = examTextHasMissingDiagramRef;
         'printing-schedule-sheet',
         'printing-schedule-ai-sheet',
         'printing-backlog-sheet',
-        'printing-attendance-sheet'
+        'printing-attendance-sheet',
+        'printing-teacher-schedule-sheet',
+        'printing-student-result-sheet',
+        'printing-not-submitted-sheet'
     ];
     function clearPrintClasses() {
         document.body.classList.remove(...ALL_PRINT_CLASSES);
@@ -17016,6 +17061,21 @@ window.examTextHasMissingDiagramRef = examTextHasMissingDiagramRef;
     });
     window.addEventListener('afterprint', clearPrintClasses);
     window.printTeacherExam = function() {
+        const sheetEl = document.getElementById('printable-exam-sheet');
+        if (!sheetEl || !(document.getElementById('exam-questions-content')?.innerText || '').trim()) {
+            return alert('ولّد الامتحان أولاً قبل المعاينة والطباعة.');
+        }
+        const clone = sheetEl.cloneNode(true);
+        clone.querySelectorAll('.no-print').forEach(el => el.remove());
+        if (typeof window.openPrintPreviewModal === 'function') {
+            window.openPrintPreviewModal({
+                title: 'معاينة ورقة الامتحان قبل الطباعة (A4)',
+                meta: (document.getElementById('exam-print-subject')?.innerText || '') + ' • ' + (document.getElementById('exam-print-total-score')?.innerText || ''),
+                printClass: 'printing-exam-sheet',
+                html: clone.outerHTML
+            });
+            return true;
+        }
         window.prepareSheetForPrint('printing-exam-sheet');
         window.print();
     };
@@ -17173,6 +17233,16 @@ window.printSchedule = function() {
         alert('جدول الدروس فارغ حالياً! أضف درسك الأول قبل الطباعة.');
         return false;
     }
+    const grid = document.getElementById('schedule-grid');
+    if (grid && typeof window.openPrintPreviewModal === 'function') {
+        window.openPrintPreviewModal({
+            title: 'معاينة جدول الدروس الأسبوعي (A4)',
+            meta: 'عدد الحصص: ' + classes.length,
+            printClass: 'printing-schedule-sheet',
+            html: '<h2 style="margin:0 0 12px; color:#0369a1;">جدول الدروس الأسبوعي</h2>' + grid.outerHTML
+        });
+        return true;
+    }
     if (typeof window.prepareSheetForPrint === 'function') window.prepareSheetForPrint('printing-schedule-sheet');
     window.print();
     return true;
@@ -17206,6 +17276,15 @@ window.printScheduleAi = function() {
     if (!wrap || wrap.style.display === 'none' || !(content?.textContent || '').trim()) {
         alert('أنشئ جدول المذاكرة الذكي أولاً قبل الطباعة.');
         return false;
+    }
+    if (typeof window.openPrintPreviewModal === 'function') {
+        window.openPrintPreviewModal({
+            title: 'معاينة جدول المذاكرة الذكي (A4)',
+            meta: 'جدول المذاكرة المقترح جاهز للطباعة أو الحفظ PDF',
+            printClass: 'printing-schedule-ai-sheet',
+            html: content.innerHTML
+        });
+        return true;
     }
     if (typeof window.prepareSheetForPrint === 'function') window.prepareSheetForPrint('printing-schedule-ai-sheet');
     window.print();
@@ -17241,12 +17320,31 @@ window.printBacklogPlan = function() {
         alert('ولّد خطة لمّ المتراكم أولاً قبل الطباعة.');
         return false;
     }
+    if (typeof window.openPrintPreviewModal === 'function') {
+        window.openPrintPreviewModal({
+            title: 'معاينة خطة لمّ المتراكم الذكية (A4)',
+            meta: 'خطة علاج المتراكم جاهزة للطباعة أو الحفظ PDF',
+            printClass: 'printing-backlog-sheet',
+            html: content.innerHTML
+        });
+        return true;
+    }
     if (typeof window.prepareSheetForPrint === 'function') window.prepareSheetForPrint('printing-backlog-sheet');
     window.print();
     return true;
 };
 
 window.printTeacherLessonPlan = function() {
+    const sheet = document.getElementById('printable-lesson-sheet');
+    if (sheet && typeof window.openPrintPreviewModal === 'function') {
+        window.openPrintPreviewModal({
+            title: 'معاينة كشف تحضير الدرس (A4)',
+            meta: 'راجع الخطة وتوقيع المعلم قبل الطباعة',
+            printClass: 'printing-lesson-sheet',
+            html: sheet.innerHTML
+        });
+        return true;
+    }
     if (typeof window.prepareSheetForPrint === 'function') window.prepareSheetForPrint('printing-lesson-sheet');
     window.print();
 };
@@ -17384,6 +17482,14 @@ window.publishOnlineStudentExam = async function() {
     const duration = parseInt(document.getElementById('texam-duration')?.value || '30', 10);
     const teacherCode = localStorage.getItem('study_teacher_code') || 'T-2026';
 
+    const phoneEl = document.getElementById('texam-phone');
+    const rawPhone = phoneEl ? phoneEl.value.trim() : '';
+    const phoneCheck = validateEgyptianPhone(rawPhone, { required: false });
+    if (!phoneCheck.valid) {
+        markFieldInvalidAndFocus(phoneEl, phoneCheck.error);
+        return false;
+    }
+
     const qBoxEl = document.getElementById('exam-questions-content');
     const domQuestionsText = extractExamTextFromDom();
     const aBoxEl = document.getElementById('exam-model-answer-content');
@@ -17395,15 +17501,47 @@ window.publishOnlineStudentExam = async function() {
     const questionsText = stripExamTokensToPlainText(useRaw ? raw.questionsPart : domQuestionsText);
     const answersText = stripExamTokensToPlainText(useRawAns ? raw.answerPart : domAnswersText);
 
-    if (!questionsText || questionsText.length < 15) {
-        alert('من فضلك قم بتوليد الامتحان أولاً قبل نشره للطلاب!');
-        return;
+    const activeDraft = window.currentTeacherExamDraft;
+    let structuredQuestions = [];
+    if (activeDraft && Array.isArray(activeDraft.questions) && activeDraft.questions.length &&
+        (activeDraft.sourceTextEdited || (qBoxEl && activeDraft.htmlSnapshot === qBoxEl.innerHTML))) {
+        structuredQuestions = activeDraft.questions.map(q => ({
+            question: q.question,
+            options: Array.isArray(q.options) ? q.options.slice() : [],
+            correctIndex: Number(q.correctIndex) || 0,
+            explanation: q.explanation || '',
+            imageData: q.imageData || ''
+        }));
+    } else {
+        if (!questionsText || questionsText.length < 15) {
+            alert('من فضلك قم بتوليد الامتحان أولاً قبل نشره للطلاب!');
+            return false;
+        }
+        structuredQuestions = parseExamTextToQuestions(questionsText, answersText);
+        if (activeDraft && Array.isArray(activeDraft.questions)) {
+            structuredQuestions = structuredQuestions.map((q, idx) => ({
+                ...q,
+                imageData: activeDraft.questions[idx]?.imageData || ''
+            }));
+        }
     }
 
-    const structuredQuestions = parseExamTextToQuestions(questionsText, answersText);
     if (!structuredQuestions.length) {
         alert('تعذر استخراج أسئلة اختيار من متعدد صالحة من الورقة الحالية. تأكد من وجود أسئلة مرقمة بخيارات واضحة.');
-        return;
+        return false;
+    }
+
+    // Block publish if any question's answer key contradicts its explanation
+    const contradictions = typeof findExamKeyExplanationContradictions === 'function'
+        ? findExamKeyExplanationContradictions(structuredQuestions)
+        : [];
+    if (contradictions.length > 0) {
+        const summary = contradictions.map(c => 'س' + c.num + ': ' + c.reason).join('\n');
+        alert('⛔ تم إيقاف النشر لوجود تعارض بين مفتاح الإجابة والشرح:\n\n' + summary + '\n\nراجع الأسئلة المحددة بالأحمر وعدّلها ثم أعد النشر.');
+        if (typeof openExamReviewEditorDialog === 'function') {
+            openExamReviewEditorDialog(contradictions);
+        }
+        return false;
     }
 
     const examCode = generateSecureExamCode(8);
@@ -17768,6 +17906,18 @@ function renderStudentExamQuestion(qIdx) {
     const qText = document.getElementById('st-exam-question-text');
     if (qText) qText.innerHTML = '<span style="background: #00e5ff; color: #020d1a; padding: 2px 10px; border-radius: 8px; margin-left: 8px; font-size: 1rem;">س ' + (qIdx + 1) + '</span> ' + formatExamMathSafeHtml(q.question);
 
+    const imgWrap = document.getElementById('st-exam-question-image-wrap');
+    const imgEl = document.getElementById('st-exam-question-image');
+    if (imgWrap && imgEl) {
+        if (q.imageData) {
+            imgEl.src = q.imageData;
+            imgWrap.style.display = 'block';
+        } else {
+            imgEl.removeAttribute('src');
+            imgWrap.style.display = 'none';
+        }
+    }
+
     const container = document.getElementById('st-exam-choices-container');
     if (!container) return;
     container.innerHTML = '';
@@ -18007,6 +18157,8 @@ window.submitStudentOnlineExam = async function() {
             detailedAnswers.push({
                 questionNumber: idx + 1,
                 questionText: q.question || ('سؤال ' + (idx + 1)),
+                options: options.slice(),
+                imageData: q.imageData || '',
                 studentAnswerIndex: studentAns,
                 studentAnswerText: studentOptLabel,
                 correctAnswerIndex: correctIdx,
@@ -18047,8 +18199,9 @@ window.submitStudentOnlineExam = async function() {
             answers: detailedAnswers
         };
 
-        // Always persist locally first
+        // Always persist locally first + store full student review history
         saveSubmissionToLocalStorage(exam, submissionObj);
+        if (typeof saveStudentResultToHistory === 'function') saveStudentResultToHistory(submissionObj, exam);
         window.lastStudentSubmission = submissionObj;
 
         // Auto-register student into teacher gradebook on same device if teacher is previewing
@@ -18096,6 +18249,7 @@ window.submitStudentOnlineExam = async function() {
                     '<div style="font-weight: bold; color: #fff; margin-bottom: 4px;">' +
                         (ans.isCorrect ? '✅' : '❌') + ' س ' + (Number(ans.questionNumber) || 0) + ': ' + formatExamMathSafeHtml(ans.questionText) +
                     '</div>' +
+                    (ans.imageData ? ('<div class="exam-question-image-wrap"><img src="' + escapeHtml(ans.imageData) + '" class="exam-question-image" alt="صورة السؤال"></div>') : '') +
                     '<div style="font-size: 0.84rem; color: ' + (ans.isCorrect ? '#86efac' : '#fca5a5') + '; line-height: 1.6;">' +
                         'إجابتك: ' + formatExamMathSafeHtml(ans.studentAnswerText) + (ans.isCorrect ? ' (صحيحة 🌟)' : (' • الإجابة الصحيحة: ' + formatExamMathSafeHtml(ans.correctAnswerText))) +
                     '</div>' +
@@ -18230,13 +18384,13 @@ async function syncPublishedExamsFromCloud() {
     }
 }
 
-window.renderLiveExamSubmissions = async function() {
+window.renderLiveExamSubmissions = async function(preferredCode) {
     const tbody = document.getElementById('live-exam-submissions-tbody');
     if (!tbody) return;
 
     const select = document.getElementById('live-results-exam-select');
-    // Read teacher selection BEFORE rebuilding the dropdown!
-    const selectedCode = select ? (select.value || 'all') : 'all';
+    // Read teacher selection (or explicit preferredCode) BEFORE rebuilding the dropdown!
+    const selectedCode = preferredCode || (select ? (select.value || 'all') : 'all');
 
     await syncPublishedExamsFromCloud();
     populateLiveExamDropdown(selectedCode);
@@ -18333,6 +18487,7 @@ window.renderLiveExamSubmissions = async function() {
         if (fastestEl) fastestEl.innerText = '--';
 
         tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 40px 20px; color: var(--text-muted);"><div style="display: flex; flex-direction: column; align-items: center; gap: 8px;"><i class="fa-solid fa-hourglass-half" style="font-size: 2.2rem; color: #10b981; opacity: 0.8;"></i><h4 style="margin: 0; color: #fff; font-size: 1.05rem;">لسه مفيش طلاب. ابعت كودك للطلاب</h4><p style="margin: 0; font-size: 0.84rem; color: #94a3b8;">شارك كودك أو كود الامتحان مع طلابك، وستظهر كل نتيجة فور تسليمها هنا!</p></div></td></tr>';
+        if (typeof renderLiveNotSubmittedReport === 'function') renderLiveNotSubmittedReport(activeCode, submissions);
         return;
     }
 
@@ -18379,6 +18534,7 @@ window.renderLiveExamSubmissions = async function() {
             '</td>' +
         '</tr>';
     }).join('');
+    if (typeof renderLiveNotSubmittedReport === 'function') renderLiveNotSubmittedReport(activeCode, submissions);
 };
 
 window.refreshLiveExamSubmissions = function() {
@@ -18538,6 +18694,8 @@ function launchPendingExamOrAdminFromUrl() {
 window.addEventListener('DOMContentLoaded', () => {
     if (typeof window.initRoleInterface === 'function') window.initRoleInterface();
     if (typeof window.syncAdminUiAccess === 'function') window.syncAdminUiAccess();
+    if (typeof window.initEgyptianPhoneValidation === 'function') window.initEgyptianPhoneValidation();
+    if (typeof window.initNativeDialogLightDismiss === 'function') window.initNativeDialogLightDismiss();
     if (typeof launchPendingExamOrAdminFromUrl === 'function') launchPendingExamOrAdminFromUrl();
     const examCodeField = document.getElementById('input-student-exam-code');
     if (examCodeField && !examCodeField._boundEnterKey) {
@@ -18550,3 +18708,1312 @@ window.addEventListener('DOMContentLoaded', () => {
         });
     }
 });
+
+// =====================================================================
+// 📦 FEATURE PACK: NATIVE DIALOGS, PRINT PREVIEW, EXAM REVIEW/DRAFT/IMAGES,
+// MY DATA ARCHIVE, BULK WHATSAPP PRECHECK, MISSING ROSTER, STUDENT RESULTS PAGE
+// =====================================================================
+
+window.closeNativeDialog = function(dialogId) {
+    const dlg = document.getElementById(dialogId);
+    if (dlg && typeof dlg.close === 'function' && dlg.open) {
+        dlg.close();
+    } else if (dlg) {
+        dlg.removeAttribute('open');
+        dlg.style.display = 'none';
+    }
+};
+
+window.openNativeDialog = function(dialogId) {
+    const dlg = document.getElementById(dialogId);
+    if (!dlg) return;
+    if (typeof dlg.showModal === 'function') {
+        if (!dlg.open) dlg.showModal();
+    } else {
+        dlg.setAttribute('open', 'open');
+        dlg.style.display = 'flex';
+    }
+};
+
+window.initNativeDialogLightDismiss = function() {
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const outside = (e, dialog) => {
+            const r = dialog.getBoundingClientRect();
+            return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        document.querySelectorAll('dialog.native-app-dialog').forEach(dialog => {
+            if (dialog._boundLightDismiss) return;
+            dialog._boundLightDismiss = true;
+            let pressedOutside = false;
+            dialog.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, dialog); });
+            dialog.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e, dialog)) dialog.close(); });
+        });
+    }
+};
+
+// --- 1. Print Preview Dialog (#print-preview-dialog) ---
+window.openPrintPreviewModal = function({ title, meta, printClass, html }) {
+    window._activePrintPreviewClass = printClass || '';
+    const titleEl = document.getElementById('print-preview-dialog-title');
+    const metaEl = document.getElementById('print-preview-meta');
+    const paperEl = document.getElementById('print-preview-paper');
+    if (titleEl) titleEl.innerHTML = '<i class="fa-solid fa-eye"></i> ' + escapeHtml(title || 'معاينة قبل الطباعة (A4)');
+    if (metaEl) metaEl.innerText = meta || 'تحقق من الشكل النهائي للصفحة قبل الطباعة أو الحفظ بصيغة PDF.';
+    if (paperEl) paperEl.innerHTML = html || '';
+    openNativeDialog('print-preview-dialog');
+};
+
+window.confirmExecutePrintPreview = function() {
+    const cls = window._activePrintPreviewClass || '';
+    closeNativeDialog('print-preview-dialog');
+    if (typeof window.prepareSheetForPrint === 'function') {
+        window.prepareSheetForPrint(cls);
+    }
+    window.print();
+};
+
+// --- 2. Egyptian Mobile Inline Validation (After Interaction + Clear Errors) ---
+window.initEgyptianPhoneValidation = function() {
+    const ids = ['tnew-parent-phone', 'tself-reg-phone', 'st-exam-parent-phone', 'texam-phone'];
+    const touched = new WeakMap();
+
+    const ensureErrorNode = (input) => {
+        const errId = input.id + '-eg-error';
+        let errNode = document.getElementById(errId);
+        if (!errNode) {
+            errNode = document.createElement('div');
+            errNode.id = errId;
+            errNode.className = 'error-msg';
+            input.insertAdjacentElement('afterend', errNode);
+        }
+        input.dataset.error = errId;
+        return errNode;
+    };
+
+    const validateOne = (input, isRequired) => {
+        const errNode = ensureErrorNode(input);
+        const val = (input.value || '').trim();
+        const res = validateEgyptianPhone(val, { required: isRequired });
+        if (!res.valid) {
+            input.setCustomValidity(res.error);
+            input.classList.add('user-invalid-fallback');
+            input.classList.remove('user-valid-fallback');
+            input.setAttribute('aria-invalid', 'true');
+            input.setAttribute('aria-describedby', errNode.id);
+            errNode.innerHTML = '<span role="img" aria-label="خطأ">❌</span> ' + escapeHtml(res.error);
+            errNode.classList.add('visible-error');
+        } else {
+            input.setCustomValidity('');
+            input.classList.remove('user-invalid-fallback');
+            if (val) input.classList.add('user-valid-fallback');
+            input.setAttribute('aria-invalid', 'false');
+            input.removeAttribute('aria-describedby');
+            errNode.textContent = '';
+            errNode.classList.remove('visible-error');
+        }
+        return res.valid;
+    };
+
+    ids.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el || el._boundEgPhone) return;
+        el._boundEgPhone = true;
+        const isReq = (id === 'tnew-parent-phone');
+        el.setAttribute('aria-invalid', 'false');
+        ensureErrorNode(el);
+
+        el.addEventListener('input', () => {
+            const st = touched.get(el) || { interacted: false, blurred: false };
+            st.interacted = true;
+            touched.set(el, st);
+            if (st.blurred) validateOne(el, isReq);
+        });
+        el.addEventListener('blur', () => {
+            const st = touched.get(el) || { interacted: false, blurred: false };
+            st.blurred = true;
+            touched.set(el, st);
+            if (st.interacted || el.value.trim()) validateOne(el, isReq);
+        });
+    });
+};
+
+// --- 3. Auto-Saved Exam Draft, Per-Question Images & Pre-Publish Contradiction Editor ---
+const TEACHER_EXAM_DRAFT_KEY = 'study_teacher_exam_draft';
+
+window.getTeacherExamDraft = function() {
+    try {
+        const raw = localStorage.getItem(TEACHER_EXAM_DRAFT_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (e) {
+        return null;
+    }
+};
+
+window.saveTeacherExamDraft = function(draft) {
+    if (!draft) return false;
+    draft.updatedAt = new Date().toISOString();
+    window.currentTeacherExamDraft = draft;
+    try {
+        localStorage.setItem(TEACHER_EXAM_DRAFT_KEY, JSON.stringify(draft));
+        return true;
+    } catch (e) {
+        console.warn('Could not persist exam draft cleanly:', e);
+        return false;
+    }
+};
+
+window.clearTeacherExamDraft = function(askConfirm = false) {
+    if (askConfirm && !confirm('هل تريد مسح مسودة الامتحان الحالية والبدء من جديد؟')) return;
+    localStorage.removeItem(TEACHER_EXAM_DRAFT_KEY);
+    window.currentTeacherExamDraft = null;
+    window.lastGeneratedTeacherExamRaw = null;
+    const resultEl = document.getElementById('texam-result-container');
+    if (resultEl) resultEl.style.display = 'none';
+    const banner = document.getElementById('texam-draft-banner');
+    if (banner) banner.style.display = 'none';
+};
+
+window.restoreTeacherExamDraft = function() {
+    const draft = getTeacherExamDraft();
+    if (!draft || (!draft.questionsPart && !(Array.isArray(draft.questions) && draft.questions.length))) return false;
+    window.currentTeacherExamDraft = draft;
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null && String(v) !== '') el.value = String(v); };
+    setVal('texam-subject', draft.subject);
+    setVal('texam-stage', draft.stage);
+    setVal('texam-type', draft.type);
+    setVal('texam-count', draft.count);
+    setVal('texam-duration', draft.duration);
+    setVal('texam-topic', draft.topic);
+    setVal('texam-teacher-name', draft.teacherName);
+    setVal('texam-phone', draft.phone);
+
+    renderTeacherExamDraftToSheet(draft, { restored: true });
+    const resultEl = document.getElementById('texam-result-container');
+    if (resultEl) resultEl.style.display = 'block';
+    return true;
+};
+
+function buildQuestionsTextFromStructured(questions) {
+    const letters = ['أ', 'ب', 'ج', 'د'];
+    return (questions || []).map((q, idx) => {
+        const num = idx + 1;
+        const opts = (q.options || []).map((opt, oi) => `(${letters[oi] || (oi + 1)}) ${opt}`).join('\n');
+        return `${num}. ${q.question}\n${opts}`;
+    }).join('\n');
+}
+
+function buildAnswersTextFromStructured(questions) {
+    const letters = ['أ', 'ب', 'ج', 'د'];
+    return (questions || []).map((q, idx) => {
+        const num = idx + 1;
+        const cIdx = Number.isInteger(q.correctIndex) && q.correctIndex >= 0 ? q.correctIndex : 0;
+        const l = letters[cIdx] || 'أ';
+        const optTxt = (q.options && q.options[cIdx]) ? q.options[cIdx] : '';
+        const exp = (q.explanation || '').trim();
+        return `${num}. (${l}) ${optTxt}${exp ? (' — التفسير: ' + exp) : ''}`;
+    }).join('\n');
+}
+
+window.renderTeacherExamDraftToSheet = function(draft, { restored = false } = {}) {
+    if (!draft) return;
+    const qBox = document.getElementById('exam-questions-content');
+    const aBox = document.getElementById('exam-model-answer-content');
+    if (!qBox || !aBox) return;
+
+    const questionsText = draft.sourceTextEdited
+        ? buildQuestionsTextFromStructured(draft.questions)
+        : (draft.questionsPart || buildQuestionsTextFromStructured(draft.questions));
+    const answersText = draft.sourceTextEdited
+        ? buildAnswersTextFromStructured(draft.questions)
+        : (draft.answerPart || buildAnswersTextFromStructured(draft.questions));
+
+    let formattedQuestions = typeof formatTeacherExamQuestionsHtml === 'function'
+        ? formatTeacherExamQuestionsHtml(questionsText)
+        : formatExamMathSafeHtml(questionsText).replace(/\n/g, '<br>');
+    let formattedAnswers = typeof formatTeacherExamAnswersHtml === 'function'
+        ? formatTeacherExamAnswersHtml(answersText)
+        : formatExamMathSafeHtml(answersText).replace(/\n/g, '<br>');
+
+    qBox.innerHTML = formattedQuestions;
+    aBox.innerHTML = formattedAnswers;
+
+    // Attach per-question image preview + quick no-print edit/image button onto rendered blocks
+    const blocks = qBox.querySelectorAll('.exam-question-block');
+    const qs = Array.isArray(draft.questions) ? draft.questions : [];
+    blocks.forEach((blk, idx) => {
+        const q = qs[idx];
+        if (q && q.imageData) {
+            const imgWrap = document.createElement('div');
+            imgWrap.className = 'exam-question-image-wrap';
+            const img = document.createElement('img');
+            img.className = 'exam-question-image';
+            img.src = q.imageData;
+            img.alt = 'صورة السؤال ' + (idx + 1);
+            imgWrap.appendChild(img);
+            const choicesEl = blk.querySelector('.exam-question-choices');
+            if (choicesEl) blk.insertBefore(imgWrap, choicesEl);
+            else blk.appendChild(imgWrap);
+        }
+        const tools = document.createElement('div');
+        tools.className = 'no-print';
+        tools.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;';
+        tools.innerHTML = `<button type="button" onclick="openExamReviewEditorDialog([], ${idx})" style="background:rgba(255,165,2,0.14); color:#b45309; border:1px solid rgba(217,119,6,0.35); border-radius:6px; padding:3px 9px; font-size:0.76rem; font-weight:700; cursor:pointer;">${q && q.imageData ? '🖼️ تعديل السؤال / الصورة' : '🖼️ إضافة صورة أو تعديل الإجابة'}</button>`;
+        blk.appendChild(tools);
+    });
+
+    const htmlSnapshot = qBox.innerHTML;
+    const ansSnapshot = aBox.innerHTML;
+    draft.htmlSnapshot = htmlSnapshot;
+    window.lastGeneratedTeacherExamRaw = {
+        questionsPart: questionsText,
+        answerPart: answersText,
+        htmlSnapshot: htmlSnapshot,
+        ansSnapshot: ansSnapshot,
+        subject: draft.subject,
+        stage: draft.stage,
+        topic: draft.topic,
+        teacherName: draft.teacherName,
+        count: (qs.length || draft.count || 10)
+    };
+
+    // Update printable header metadata & total mark
+    const actualQCount = blocks.length || qs.length || draft.count || 10;
+    const formatArabicMarksCount = (n) => n === 1 ? 'درجة واحدة' : (n === 2 ? 'درجتان' : (n <= 10 ? n + ' درجات' : n + ' درجة'));
+    const rawTeacherInput = draft.teacherName || document.getElementById('texam-teacher-name')?.value.trim() || localStorage.getItem('study_username') || 'معلم المادة';
+    const formalTeacherDisp = formatTeacherHonorificName(rawTeacherInput, 'معلم المادة');
+    const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
+    setTxt('exam-print-stage', draft.stage || 'الصف الدراسي');
+    setTxt('exam-print-subject', 'المادة: ' + (draft.subject || '') + ' (' + (draft.topic || '') + ')');
+    setTxt('exam-print-teacher', 'إعداد: ' + formalTeacherDisp);
+    setTxt('exam-print-phone', draft.phone ? ('هاتف: ' + draft.phone) : '');
+    setTxt('exam-print-date', 'التاريخ: ' + formatDisplayDateArabic(draft.updatedAt || new Date().toISOString()));
+    setTxt('exam-watermark-text', stripTeacherHonorific(rawTeacherInput, 'معلم المادة') + (draft.phone ? ' - ' + draft.phone : ''));
+    setTxt('exam-footer-teacher', formalTeacherDisp);
+    setTxt('exam-print-total-score', 'الدرجة الكلية: (' + formatArabicMarksCount(actualQCount) + ')');
+    setTxt('exam-print-score-denom', '/ ' + actualQCount);
+
+    const draftBanner = document.getElementById('texam-draft-banner');
+    const draftBannerTxt = document.getElementById('texam-draft-banner-text');
+    if (draftBanner) draftBanner.style.display = 'flex';
+    if (draftBannerTxt) {
+        draftBannerTxt.innerText = (restored ? '💾 تم استرجاع آخر مسودة امتحان محفوظة تلقائياً: ' : '💾 مسودة الامتحان محفوظة تلقائياً: ') + (draft.topic || draft.subject || 'امتحان') + ' (' + formatDisplayDateArabic(draft.updatedAt) + ')';
+    }
+};
+
+window.compressExamImageFile = function(file, maxWidth = 900, quality = 0.78) {
+    return new Promise((resolve, reject) => {
+        if (!file || !file.type || !file.type.startsWith('image/')) {
+            return reject(new Error('الملف المختار ليس صورة صالحة.'));
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('تعذر قراءة ملف الصورة.'));
+        reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('ملف الصورة غير مدعوم أو تالف.'));
+            img.onload = () => {
+                let w = img.naturalWidth || img.width;
+                let h = img.naturalHeight || img.height;
+                if (w > maxWidth && w > 0) {
+                    h = Math.round((h * maxWidth) / w);
+                    w = maxWidth;
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = Math.max(1, w);
+                canvas.height = Math.max(1, h);
+                const ctx = canvas.getContext('2d');
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                resolve(canvas.toDataURL('image/jpeg', quality));
+            };
+            img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+    });
+};
+
+window.findExamKeyExplanationContradictions = function(questions) {
+    const letters = ['أ', 'ب', 'ج', 'د'];
+    const letterMap = { 'أ': 0, 'ا': 0, 'إ': 0, 'آ': 0, 'A': 0, 'ب': 1, 'B': 1, 'ج': 2, 'C': 2, 'د': 3, 'D': 3 };
+    const conflicts = [];
+
+    (questions || []).forEach((q, idx) => {
+        const num = idx + 1;
+        const cIdx = Number(q.correctIndex);
+        const options = Array.isArray(q.options) ? q.options : [];
+        const exp = String(q.explanation || '').trim();
+
+        if (!Number.isInteger(cIdx) || cIdx < 0 || cIdx >= options.length) {
+            conflicts.push({ idx, num, reason: 'لم يتم تحديد إجابة صحيحة ضمن الخيارات.' });
+            return;
+        }
+        if (!exp) return;
+
+        // 1. Check explicit letter in explanation (e.g. "الإجابة الصحيحة (ج)" or "إذن الاختيار (ب)")
+        const explicitLetterMatches = [
+            ...exp.matchAll(/(?:(?:إذن|فتكون|وبالتالي|لذلك|وعليه)\s+)?(?:الإجابة|الاختيار|البديل|الصحيح|الحل)(?:\s+(?:الصحيحة|الصحيح))?(?:\s+(?:هي|هو))?\s*[:\-]?\s*[\(\[]?\s*([أاإآبجدABCD])(?:\s*[\)\]\.\-:,]|\s|$)/gi),
+            ...exp.matchAll(/\(\s*([أاإآبجدABCD])\s*\)/gi)
+        ];
+        for (const m of explicitLetterMatches) {
+            const declaredIdx = letterMap[String(m[1] || '').toUpperCase()];
+            if (declaredIdx !== undefined && declaredIdx !== cIdx && declaredIdx < options.length) {
+                conflicts.push({
+                    idx,
+                    num,
+                    reason: `المفتاح المحدد هو (${letters[cIdx]}) بينما الشرح يذكر (${letters[declaredIdx]})`
+                });
+                return;
+            }
+        }
+
+        // 2. Check explicit wrong option text asserted after "الإجابة هي / الناتج =" while chosen option is absent
+        const normOpt = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+        const chosenOptText = normOpt(options[cIdx]);
+        const conclusionMatch = exp.match(/(?:الإجابة(?:\s+الصحيحة)?|الاختيار(?:\s+الصحيح)?|الناتج|الصحيح)(?:\s+(?:هي|هو|تساوي|يساوي|=))?\s*[:=]?\s*(.+)$/);
+        if (conclusionMatch) {
+            const tail = normOpt(conclusionMatch[1]);
+            const chosenMentioned = chosenOptText.length >= 2 && tail.includes(chosenOptText);
+            if (!chosenMentioned) {
+                for (let j = 0; j < options.length; j++) {
+                    if (j === cIdx) continue;
+                    const otherOptText = normOpt(options[j]);
+                    if (otherOptText.length >= 2 && tail.includes(otherOptText)) {
+                        conflicts.push({
+                            idx,
+                            num,
+                            reason: `المفتاح هو (${letters[cIdx]}: ${chosenOptText}) بينما الشرح ينتهي بالبديل (${letters[j]}: ${otherOptText})`
+                        });
+                        return;
+                    }
+                }
+            }
+        }
+    });
+
+    return conflicts;
+};
+
+window.openExamReviewEditorDialog = function(highlightedConflicts = [], focusQIdx = -1) {
+    let draft = window.currentTeacherExamDraft || getTeacherExamDraft();
+    if (!draft || !Array.isArray(draft.questions) || !draft.questions.length) {
+        const qText = extractExamTextFromDom();
+        const aText = extractPlainTextPreservingBreaks(document.getElementById('exam-model-answer-content'));
+        const parsed = parseExamTextToQuestions(stripExamTokensToPlainText(qText), stripExamTokensToPlainText(aText));
+        if (!parsed.length) return alert('ولّد الامتحان أولاً لفتحه في شاشة المراجعة والتعديل.');
+        draft = {
+            id: 'draft_current',
+            subject: document.getElementById('texam-subject')?.value.trim() || 'المادة',
+            stage: document.getElementById('texam-stage')?.value || 'الصف الثالث الثانوي',
+            type: document.getElementById('texam-type')?.value || '',
+            count: parsed.length,
+            duration: parseInt(document.getElementById('texam-duration')?.value || '30', 10) || 30,
+            topic: document.getElementById('texam-topic')?.value.trim() || 'اختبار',
+            teacherName: document.getElementById('texam-teacher-name')?.value.trim() || '',
+            phone: document.getElementById('texam-phone')?.value.trim() || '',
+            questions: parsed,
+            sourceTextEdited: false
+        };
+        saveTeacherExamDraft(draft);
+    }
+
+    window._editingExamQuestions = draft.questions.map(q => ({
+        ...q,
+        options: Array.isArray(q.options) ? q.options.slice() : [],
+        imageData: q.imageData || ''
+    }));
+    renderExamReviewEditorRows(highlightedConflicts);
+    openNativeDialog('exam-review-dialog');
+    if (focusQIdx >= 0) {
+        setTimeout(() => {
+            document.getElementById('exam-rev-card-' + focusQIdx)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 80);
+    } else if (highlightedConflicts && highlightedConflicts.length > 0) {
+        setTimeout(() => {
+            document.getElementById('exam-rev-card-' + highlightedConflicts[0].idx)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 80);
+    }
+};
+
+function renderExamReviewEditorRows(initialConflicts = []) {
+    const container = document.getElementById('exam-review-questions-editor');
+    const alertEl = document.getElementById('exam-review-contradiction-alert');
+    if (!container) return;
+
+    const list = window._editingExamQuestions || [];
+    const conflicts = initialConflicts.length ? initialConflicts : findExamKeyExplanationContradictions(list);
+    const conflictMap = new Map(conflicts.map(c => [c.idx, c.reason]));
+
+    if (alertEl) {
+        if (conflicts.length > 0) {
+            alertEl.innerHTML = '⛔ يوجد تعارض بين الإجابة الصحيحة والشرح في: ' + conflicts.map(c => `س${c.num} (${escapeHtml(c.reason)})`).join(' • ');
+            alertEl.style.display = 'block';
+        } else {
+            alertEl.style.display = 'none';
+            alertEl.textContent = '';
+        }
+    }
+
+    const letters = ['أ', 'ب', 'ج', 'د'];
+    container.innerHTML = list.map((q, idx) => {
+        const conflictMsg = conflictMap.get(idx) || '';
+        const opts = Array.isArray(q.options) ? q.options : [];
+        return `
+            <div id="exam-rev-card-${idx}" class="exam-review-qcard ${conflictMsg ? 'has-conflict' : ''}">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <strong style="color:#00e5ff;">السؤال رقم ${idx + 1}</strong>
+                    <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                        <label style="background:rgba(255,165,2,0.16); color:#fbbf24; border:1px solid rgba(255,165,2,0.45); border-radius:8px; padding:5px 10px; font-size:0.78rem; font-weight:700; cursor:pointer;">
+                            <i class="fa-solid fa-image"></i> ${q.imageData ? 'تغيير صورة السؤال' : 'إرفاق صورة للسؤال'}
+                            <input type="file" accept="image/*" style="display:none;" onchange="handleExamReviewQuestionImage(${idx}, this)">
+                        </label>
+                        ${q.imageData ? `<button type="button" onclick="removeExamReviewQuestionImage(${idx})" class="btn btn-sm" style="background:rgba(239,68,68,0.16); color:#fca5a5; border:1px solid rgba(239,68,68,0.4); font-size:0.78rem;">حذف الصورة</button>` : ''}
+                    </div>
+                </div>
+                ${conflictMsg ? `<div style="background:rgba(239,68,68,0.2); color:#fecaca; padding:6px 10px; border-radius:8px; font-size:0.82rem; font-weight:700; margin-bottom:10px;">⚠️ ${escapeHtml(conflictMsg)}</div>` : ''}
+                ${q.imageData ? `<div class="exam-question-image-wrap"><img src="${escapeHtml(q.imageData)}" class="exam-question-image" alt="صورة السؤال ${idx + 1}"></div>` : ''}
+                <div style="margin-bottom:8px;">
+                    <label style="display:block; font-size:0.78rem; color:var(--text-muted); margin-bottom:3px;">نص السؤال:</label>
+                    <textarea rows="2" class="search-input" style="width:100%; height:auto; min-height:56px; padding:8px 10px;" onchange="updateExamReviewField(${idx}, 'question', this.value)">${escapeHtml(q.question || '')}</textarea>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(200px,100%), 1fr)); gap:8px; margin-bottom:10px;">
+                    ${opts.map((opt, oi) => `
+                        <div>
+                            <label style="display:block; font-size:0.76rem; color:var(--text-muted); margin-bottom:2px;">البديل (${letters[oi] || (oi + 1)}):</label>
+                            <input type="text" class="search-input" value="${escapeHtml(opt)}" style="width:100%;" onchange="updateExamReviewOption(${idx}, ${oi}, this.value)">
+                        </div>
+                    `).join('')}
+                </div>
+                <div style="display:grid; grid-template-columns:minmax(150px, 220px) 1fr; gap:10px; align-items:start;">
+                    <div>
+                        <label style="display:block; font-size:0.78rem; color:#2ed573; font-weight:700; margin-bottom:3px;">الإجابة الصحيحة:</label>
+                        <select id="exam-rev-key-${idx}" class="search-input" style="width:100%;" onchange="updateExamReviewField(${idx}, 'correctIndex', Number(this.value))">
+                            ${opts.map((opt, oi) => `<option value="${oi}" ${Number(q.correctIndex) === oi ? 'selected' : ''}>(${letters[oi] || (oi + 1)}) ${escapeHtml(String(opt).slice(0, 32))}</option>`).join('')}
+                        </select>
+                    </div>
+                    <div>
+                        <label style="display:block; font-size:0.78rem; color:#fbbf24; font-weight:700; margin-bottom:3px;">الشرح العلمي (يجب أن يوافق الإجابة):</label>
+                        <textarea id="exam-rev-exp-${idx}" rows="2" class="search-input" style="width:100%; height:auto; min-height:54px; padding:8px 10px;" onchange="updateExamReviewField(${idx}, 'explanation', this.value)">${escapeHtml(q.explanation || '')}</textarea>
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+window.updateExamReviewField = function(qIdx, field, val) {
+    if (!window._editingExamQuestions || !window._editingExamQuestions[qIdx]) return;
+    window._editingExamQuestions[qIdx][field] = val;
+    renderExamReviewEditorRows();
+};
+
+window.updateExamReviewOption = function(qIdx, optIdx, val) {
+    if (!window._editingExamQuestions || !window._editingExamQuestions[qIdx]) return;
+    window._editingExamQuestions[qIdx].options[optIdx] = val;
+    renderExamReviewEditorRows();
+};
+
+window.handleExamReviewQuestionImage = async function(qIdx, input) {
+    const file = input?.files?.[0];
+    if (!file || !window._editingExamQuestions || !window._editingExamQuestions[qIdx]) return;
+    try {
+        const compressed = await compressExamImageFile(file);
+        window._editingExamQuestions[qIdx].imageData = compressed;
+        renderExamReviewEditorRows();
+    } catch (err) {
+        alert(err?.message || 'تعذر رفع الصورة.');
+    } finally {
+        if (input) input.value = '';
+    }
+};
+
+window.removeExamReviewQuestionImage = function(qIdx) {
+    if (!window._editingExamQuestions || !window._editingExamQuestions[qIdx]) return;
+    window._editingExamQuestions[qIdx].imageData = '';
+    renderExamReviewEditorRows();
+};
+
+window.saveExamReviewEdits = async function(shouldPublish = false) {
+    const list = window._editingExamQuestions || [];
+    const conflicts = findExamKeyExplanationContradictions(list);
+    renderExamReviewEditorRows(conflicts);
+    if (shouldPublish && conflicts.length > 0) {
+        alert('⛔ لا يمكن النشر الآن لوجود تعارض بين مفتاح الإجابة والشرح في السؤال رقم (' + conflicts.map(c => c.num).join('، ') + ').');
+        document.getElementById('exam-rev-card-' + conflicts[0].idx)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        return false;
+    }
+
+    const baseDraft = window.currentTeacherExamDraft || getTeacherExamDraft() || { id: 'draft_current' };
+    const updatedDraft = {
+        ...baseDraft,
+        subject: document.getElementById('texam-subject')?.value.trim() || baseDraft.subject || 'المادة',
+        stage: document.getElementById('texam-stage')?.value || baseDraft.stage || 'الصف الثالث الثانوي',
+        duration: parseInt(document.getElementById('texam-duration')?.value || String(baseDraft.duration || 30), 10) || 30,
+        topic: document.getElementById('texam-topic')?.value.trim() || baseDraft.topic || 'اختبار',
+        teacherName: document.getElementById('texam-teacher-name')?.value.trim() || baseDraft.teacherName || '',
+        phone: validateEgyptianPhone(document.getElementById('texam-phone')?.value || baseDraft.phone || '').normalized,
+        questions: list.map((q, i) => ({ ...q, num: i + 1 })),
+        sourceTextEdited: true
+    };
+    updatedDraft.questionsPart = buildQuestionsTextFromStructured(updatedDraft.questions);
+    updatedDraft.answerPart = buildAnswersTextFromStructured(updatedDraft.questions);
+
+    saveTeacherExamDraft(updatedDraft);
+    renderTeacherExamDraftToSheet(updatedDraft, { restored: false });
+    closeNativeDialog('exam-review-dialog');
+
+    if (shouldPublish) {
+        await publishOnlineStudentExam();
+    } else if (conflicts.length > 0) {
+        alert('تم حفظ المسودة مع تنبيه: لا يزال هناك تعارض بين المفتاح والشرح يجب تعديله قبل النشر.');
+    }
+    return true;
+};
+
+// --- 4. My Data Pane: Archive & Delete Students, Exams, Schedule, Groups (#teacher-pane-my-data) ---
+const TEACHER_ARCHIVE_KEY = 'study_teacher_archive';
+
+window.getTeacherArchive = function() {
+    const empty = { students: [], exams: [], schedule: [], groups: [] };
+    try {
+        const parsed = JSON.parse(localStorage.getItem(TEACHER_ARCHIVE_KEY) || 'null');
+        if (!parsed || typeof parsed !== 'object') return empty;
+        return {
+            students: Array.isArray(parsed.students) ? parsed.students : [],
+            exams: Array.isArray(parsed.exams) ? parsed.exams : [],
+            schedule: Array.isArray(parsed.schedule) ? parsed.schedule : [],
+            groups: Array.isArray(parsed.groups) ? parsed.groups : []
+        };
+    } catch (e) {
+        return empty;
+    }
+};
+
+window.saveTeacherArchive = function(arch) {
+    localStorage.setItem(TEACHER_ARCHIVE_KEY, JSON.stringify(arch));
+};
+
+window.switchTeacherMyDataTab = function(tabName, btnEl) {
+    window._activeMyDataTab = tabName || 'students';
+    document.querySelectorAll('#mydata-category-tabs .my-data-tab-btn').forEach(b => b.classList.remove('active'));
+    const target = btnEl || document.querySelector('#mydata-category-tabs [data-mydata-tab="' + window._activeMyDataTab + '"]');
+    if (target) target.classList.add('active');
+    renderTeacherMyDataPane();
+};
+
+window.renderTeacherMyDataPane = function() {
+    const container = document.getElementById('mydata-list-container');
+    if (!container) return;
+
+    const students = getTeacherStudents();
+    const exams = getPublishedExams();
+    const schedule = getTeacherSchedule();
+    const groups = getTeacherGroups();
+    const arch = getTeacherArchive();
+    const archTotal = arch.students.length + arch.exams.length + arch.schedule.length + arch.groups.length;
+
+    const setCount = (id, n) => { const el = document.getElementById(id); if (el) el.innerText = String(n); };
+    setCount('mydata-count-students', students.length);
+    setCount('mydata-count-exams', exams.length);
+    setCount('mydata-count-schedule', schedule.length);
+    setCount('mydata-count-groups', groups.length);
+    setCount('mydata-count-archive', archTotal);
+
+    const activeTab = window._activeMyDataTab || 'students';
+    const q = (document.getElementById('mydata-search-input')?.value || '').trim().toLowerCase();
+    const matchesQ = (txt) => !q || String(txt || '').toLowerCase().includes(q);
+
+    if (activeTab === 'students') {
+        const filtered = students.filter(s => matchesQ(s.name + ' ' + s.code + ' ' + s.group + ' ' + s.stage));
+        container.innerHTML = filtered.length ? filtered.map(s => `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:12px 14px;">
+                <div>
+                    <strong style="color:#fff;">${escapeHtml(s.name)}</strong>
+                    <div style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(s.code || '')} • ${escapeHtml(s.stage || '')} • ${escapeHtml(s.group || 'المجموعة العامة')}</div>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" onclick="archiveTeacherDataItem('students', '${escapeHtml(s.id)}')" class="btn btn-sm" style="background:rgba(255,165,2,0.16); color:#fbbf24; border:1px solid rgba(255,165,2,0.4);">أرشفة 🗄️</button>
+                    <button type="button" onclick="deleteTeacherDataItemPermanent('students', '${escapeHtml(s.id)}')" class="btn btn-sm" style="background:rgba(239,68,68,0.16); color:#fca5a5; border:1px solid rgba(239,68,68,0.4);">حذف 🗑️</button>
+                </div>
+            </div>`).join('') : '<div style="text-align:center; padding:18px; color:var(--text-muted);">لا يوجد طلاب مطابقون للعرض.</div>';
+        return;
+    }
+
+    if (activeTab === 'exams') {
+        const filtered = exams.filter(e => matchesQ(e.code + ' ' + e.topic + ' ' + e.subject + ' ' + e.stage));
+        container.innerHTML = filtered.length ? filtered.map(e => `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:12px 14px;">
+                <div>
+                    <strong style="color:#00e5ff;">${escapeHtml(e.topic || e.subject)} (${escapeHtml(e.code)})</strong>
+                    <div style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(e.subject || '')} • ${escapeHtml(e.stage || '')} • ${(e.questionsCount || e.questions?.length || 0)} سؤال</div>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" onclick="archiveTeacherDataItem('exams', '${escapeHtml(e.code || e.id)}')" class="btn btn-sm" style="background:rgba(255,165,2,0.16); color:#fbbf24; border:1px solid rgba(255,165,2,0.4);">أرشفة 🗄️</button>
+                    <button type="button" onclick="deleteTeacherDataItemPermanent('exams', '${escapeHtml(e.code || e.id)}')" class="btn btn-sm" style="background:rgba(239,68,68,0.16); color:#fca5a5; border:1px solid rgba(239,68,68,0.4);">حذف 🗑️</button>
+                </div>
+            </div>`).join('') : '<div style="text-align:center; padding:18px; color:var(--text-muted);">لا توجد امتحانات منشورة مطابقة للعرض.</div>';
+        return;
+    }
+
+    if (activeTab === 'schedule') {
+        const filtered = schedule.filter(s => matchesQ(s.day + ' ' + s.stage + ' ' + s.center));
+        container.innerHTML = filtered.length ? filtered.map(s => `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:12px 14px;">
+                <div>
+                    <strong style="color:#fbbf24;">${escapeHtml(s.day)} • ${escapeHtml(s.stage)}</strong>
+                    <div style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(s.center)} (${escapeHtml(s.startTime)} - ${escapeHtml(s.endTime)})</div>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" onclick="archiveTeacherDataItem('schedule', '${escapeHtml(s.id)}')" class="btn btn-sm" style="background:rgba(255,165,2,0.16); color:#fbbf24; border:1px solid rgba(255,165,2,0.4);">أرشفة 🗄️</button>
+                    <button type="button" onclick="deleteTeacherDataItemPermanent('schedule', '${escapeHtml(s.id)}')" class="btn btn-sm" style="background:rgba(239,68,68,0.16); color:#fca5a5; border:1px solid rgba(239,68,68,0.4);">حذف 🗑️</button>
+                </div>
+            </div>`).join('') : '<div style="text-align:center; padding:18px; color:var(--text-muted);">لا توجد مواعيد حصص مطابقة للعرض.</div>';
+        return;
+    }
+
+    if (activeTab === 'groups') {
+        const filtered = groups.filter(g => matchesQ(g));
+        container.innerHTML = filtered.length ? filtered.map(g => {
+            const stuCount = students.filter(s => (s.group || 'المجموعة العامة') === g).length;
+            return `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:12px 14px;">
+                <div>
+                    <strong style="color:#2ed573;">${escapeHtml(g)}</strong>
+                    <div style="font-size:0.8rem; color:var(--text-muted);">${stuCount} طالب</div>
+                </div>
+                <div style="display:flex; gap:6px;">
+                    <button type="button" onclick="openTeacherGroupsModal()" class="btn btn-sm" style="background:rgba(0,229,255,0.16); color:#00e5ff; border:1px solid rgba(0,229,255,0.4);">تعديل ✏️</button>
+                    <button type="button" onclick="archiveTeacherDataItem('groups', '${encodeURIComponent(g)}')" class="btn btn-sm" style="background:rgba(255,165,2,0.16); color:#fbbf24; border:1px solid rgba(255,165,2,0.4);">أرشفة 🗄️</button>
+                    <button type="button" onclick="deleteTeacherDataItemPermanent('groups', '${encodeURIComponent(g)}')" class="btn btn-sm" style="background:rgba(239,68,68,0.16); color:#fca5a5; border:1px solid rgba(239,68,68,0.4);">حذف 🗑️</button>
+                </div>
+            </div>`;
+        }).join('') : '<div style="text-align:center; padding:18px; color:var(--text-muted);">لا توجد مجموعات مطابقة.</div>';
+        return;
+    }
+
+    // Archive tab
+    const archRows = [
+        ...arch.students.map((item, i) => ({ cat: 'students', catLabel: 'طالب', title: item.name, sub: (item.stage || '') + ' • ' + (item.group || ''), idx: i })),
+        ...arch.exams.map((item, i) => ({ cat: 'exams', catLabel: 'امتحان', title: (item.topic || item.subject) + ' (' + (item.code || '') + ')', sub: item.stage || '', idx: i })),
+        ...arch.schedule.map((item, i) => ({ cat: 'schedule', catLabel: 'موعد حصة', title: (item.day || '') + ' - ' + (item.stage || ''), sub: item.center || '', idx: i })),
+        ...arch.groups.map((item, i) => ({ cat: 'groups', catLabel: 'مجموعة', title: String(item), sub: 'مجموعة مؤرشفة', idx: i }))
+    ].filter(r => matchesQ(r.catLabel + ' ' + r.title + ' ' + r.sub));
+
+    container.innerHTML = archRows.length ? archRows.map(r => `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(255,165,2,0.06); border:1px solid rgba(255,165,2,0.3); border-radius:12px; padding:12px 14px;">
+            <div>
+                <span style="font-size:0.74rem; background:rgba(255,165,2,0.2); color:#fbbf24; padding:2px 8px; border-radius:6px; margin-left:6px;">${escapeHtml(r.catLabel)}</span>
+                <strong style="color:#fff;">${escapeHtml(r.title)}</strong>
+                <div style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(r.sub)}</div>
+            </div>
+            <div style="display:flex; gap:6px;">
+                <button type="button" onclick="restoreTeacherArchiveItem('${r.cat}', ${r.idx})" class="btn btn-sm" style="background:rgba(46,213,115,0.18); color:#2ed573; border:1px solid rgba(46,213,115,0.45);">استعادة ↩️</button>
+                <button type="button" onclick="deleteTeacherArchiveItemPermanent('${r.cat}', ${r.idx})" class="btn btn-sm" style="background:rgba(239,68,68,0.16); color:#fca5a5; border:1px solid rgba(239,68,68,0.4);">حذف نهائي 🗑️</button>
+            </div>
+        </div>`).join('') : '<div style="text-align:center; padding:18px; color:var(--text-muted);">الأرشيف فارغ حالياً.</div>';
+};
+
+window.archiveTeacherDataItem = function(category, rawId) {
+    const arch = getTeacherArchive();
+    if (category === 'students') {
+        const list = getTeacherStudents();
+        const item = list.find(s => s.id === rawId);
+        if (!item) return;
+        arch.students.unshift({ ...item, archivedAt: new Date().toISOString() });
+        saveTeacherStudents(list.filter(s => s.id !== rawId));
+        saveTeacherArchive(arch);
+        renderTeacherGradebook();
+    } else if (category === 'exams') {
+        const list = getPublishedExams();
+        const item = list.find(e => e.code === rawId || e.id === rawId);
+        if (!item) return;
+        arch.exams.unshift({ ...item, archivedAt: new Date().toISOString() });
+        savePublishedExams(list.filter(e => e.code !== rawId && e.id !== rawId));
+        saveTeacherArchive(arch);
+        populateLiveExamDropdown();
+        renderLiveExamSubmissions();
+    } else if (category === 'schedule') {
+        const list = getTeacherSchedule();
+        const item = list.find(s => s.id === rawId);
+        if (!item) return;
+        arch.schedule.unshift({ ...item, archivedAt: new Date().toISOString() });
+        saveTeacherSchedule(list.filter(s => s.id !== rawId));
+        saveTeacherArchive(arch);
+    } else if (category === 'groups') {
+        const gName = decodeURIComponent(rawId);
+        const groups = getTeacherGroups();
+        if (groups.length <= 1) return alert('يجب الإبقاء على مجموعة واحدة نشطة على الأقل.');
+        const remaining = groups.filter(g => g !== gName);
+        const fallback = remaining.includes('المجموعة العامة') ? 'المجموعة العامة' : remaining[0];
+        arch.groups.unshift(gName);
+        saveTeacherGroups(remaining);
+        const students = getTeacherStudents();
+        students.forEach(s => { if ((s.group || 'المجموعة العامة') === gName) s.group = fallback; });
+        saveTeacherStudents(students);
+        saveTeacherArchive(arch);
+        renderTeacherGradebook();
+    }
+    renderTeacherMyDataPane();
+};
+
+window.deleteTeacherDataItemPermanent = async function(category, rawId) {
+    if (!confirm('هل تريد حذف هذا السجل نهائياً؟ لا يمكن التراجع بعد الحذف النهائي.')) return;
+    if (category === 'students') {
+        saveTeacherStudents(getTeacherStudents().filter(s => s.id !== rawId));
+        renderTeacherGradebook();
+    } else if (category === 'exams') {
+        savePublishedExams(getPublishedExams().filter(e => e.code !== rawId && e.id !== rawId));
+        if (typeof db !== 'undefined' && db) {
+            try {
+                await ensureFirebaseAuth();
+                await db.collection('published_exams').doc(rawId).delete();
+            } catch (e) {}
+        }
+        populateLiveExamDropdown();
+        renderLiveExamSubmissions();
+    } else if (category === 'schedule') {
+        saveTeacherSchedule(getTeacherSchedule().filter(s => s.id !== rawId));
+    } else if (category === 'groups') {
+        const gName = decodeURIComponent(rawId);
+        const groups = getTeacherGroups();
+        if (groups.length <= 1) return alert('يجب الإبقاء على مجموعة واحدة نشطة على الأقل.');
+        const remaining = groups.filter(g => g !== gName);
+        const fallback = remaining.includes('المجموعة العامة') ? 'المجموعة العامة' : remaining[0];
+        saveTeacherGroups(remaining);
+        const students = getTeacherStudents();
+        students.forEach(s => { if ((s.group || 'المجموعة العامة') === gName) s.group = fallback; });
+        saveTeacherStudents(students);
+        renderTeacherGradebook();
+    }
+    renderTeacherMyDataPane();
+};
+
+window.restoreTeacherArchiveItem = function(category, idx) {
+    const arch = getTeacherArchive();
+    const bucket = arch[category];
+    if (!Array.isArray(bucket) || !bucket[idx]) return;
+    const item = bucket.splice(idx, 1)[0];
+    saveTeacherArchive(arch);
+
+    if (category === 'students') {
+        const list = getTeacherStudents();
+        if (!list.some(s => s.id === item.id)) list.unshift(item);
+        saveTeacherStudents(list);
+        renderTeacherGradebook();
+    } else if (category === 'exams') {
+        const list = getPublishedExams();
+        if (!list.some(e => e.code === item.code)) list.unshift(item);
+        savePublishedExams(list);
+        populateLiveExamDropdown();
+    } else if (category === 'schedule') {
+        const list = getTeacherSchedule();
+        if (!list.some(s => s.id === item.id)) list.push(item);
+        saveTeacherSchedule(list);
+    } else if (category === 'groups') {
+        const groups = getTeacherGroups();
+        if (!groups.includes(item)) groups.push(item);
+        saveTeacherGroups(groups);
+        renderTeacherGradebook();
+    }
+    renderTeacherMyDataPane();
+};
+
+window.deleteTeacherArchiveItemPermanent = function(category, idx) {
+    if (!confirm('حذف هذا العنصر نهائياً من الأرشيف؟')) return;
+    const arch = getTeacherArchive();
+    if (!Array.isArray(arch[category])) return;
+    arch[category].splice(idx, 1);
+    saveTeacherArchive(arch);
+    renderTeacherMyDataPane();
+};
+
+// --- 5. Pre-Send Bulk WhatsApp Review Dialog (#bulk-wa-precheck-dialog) ---
+window.openBulkWhatsAppPrecheckDialog = function(initialTab = 'absent', focusStudentId = '') {
+    const allStudents = getTeacherStudents();
+    const groupSelect = document.getElementById('teacher-group-select');
+    const selectedGroup = groupSelect ? groupSelect.value : 'all';
+    const scoped = (selectedGroup === 'all' || !selectedGroup || selectedGroup === '__add_new__')
+        ? allStudents
+        : allStudents.filter(s => s.group === selectedGroup);
+
+    const hasValidPhone = (s) => validateEgyptianPhone(s.parentPhone, { required: true }).valid;
+    const absentList = scoped.filter(s => !s.attended);
+    const feeList = scoped.filter(s => s.feeStatus === 'partial' || s.feeStatus === 'unpaid');
+    const noPhoneList = scoped.filter(s => !hasValidPhone(s));
+
+    window._bulkPrecheckState = {
+        absentList,
+        feeList,
+        noPhoneList,
+        selectedIds: new Set(
+            (initialTab === 'fees' ? feeList : absentList)
+                .filter(hasValidPhone)
+                .map(s => s.id)
+        ),
+        activeTab: initialTab === 'overview' ? 'absent' : initialTab,
+        focusStudentId
+    };
+
+    const subEl = document.getElementById('bulk-wa-summary-subtitle');
+    if (subEl) {
+        subEl.innerText = `غائب النهاردة: ${absentList.length} • عليه فلوس: ${feeList.length} • من غير رقم: ${noPhoneList.length}`;
+    }
+    const setC = (id, n) => { const el = document.getElementById(id); if (el) el.innerText = String(n); };
+    setC('bulk-tab-count-absent', absentList.length);
+    setC('bulk-tab-count-fees', feeList.length);
+    setC('bulk-tab-count-nophone', noPhoneList.length);
+
+    switchBulkPrecheckTab(window._bulkPrecheckState.activeTab);
+    openNativeDialog('bulk-wa-precheck-dialog');
+};
+
+window.switchBulkPrecheckTab = function(tabName, btnEl) {
+    const st = window._bulkPrecheckState;
+    if (!st) return;
+    st.activeTab = tabName;
+    if (tabName === 'absent') {
+        st.selectedIds = new Set(st.absentList.filter(s => validateEgyptianPhone(s.parentPhone, { required: true }).valid).map(s => s.id));
+    } else if (tabName === 'fees') {
+        st.selectedIds = new Set(st.feeList.filter(s => validateEgyptianPhone(s.parentPhone, { required: true }).valid).map(s => s.id));
+    }
+
+    document.querySelectorAll('#bulk-wa-precheck-dialog .bulk-precheck-tab-btn').forEach(b => b.classList.remove('active'));
+    const activeBtn = btnEl || document.querySelector(`#bulk-wa-precheck-dialog [data-bulk-tab="${tabName}"]`);
+    if (activeBtn) activeBtn.classList.add('active');
+
+    renderBulkPrecheckList();
+};
+
+function renderBulkPrecheckList() {
+    const st = window._bulkPrecheckState;
+    const container = document.getElementById('bulk-wa-precheck-list');
+    const sendBtn = document.getElementById('btn-confirm-bulk-wa-send');
+    if (!st || !container) return;
+
+    const tab = st.activeTab;
+    const rows = tab === 'absent' ? st.absentList : (tab === 'fees' ? st.feeList : st.noPhoneList);
+
+    if (tab === 'no-phone') {
+        if (sendBtn) sendBtn.style.display = 'none';
+        container.innerHTML = rows.length ? rows.map(s => {
+            const tags = [];
+            if (!s.attended) tags.push('غائب النهاردة');
+            if (s.feeStatus === 'partial' || s.feeStatus === 'unpaid') tags.push('عليه فلوس');
+            if (!tags.length) tags.push('بدون رقم صحيح');
+            return `
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(245,158,11,0.08); border:1px solid ${st.focusStudentId === s.id ? '#ef4444' : 'rgba(245,158,11,0.35)'}; border-radius:12px; padding:10px 12px; margin-bottom:8px;">
+                    <div style="min-width:170px;">
+                        <strong style="color:#fff;">${escapeHtml(s.name)}</strong>
+                        <div style="font-size:0.78rem; color:#fde68a;">${escapeHtml(tags.join(' • '))} • ${escapeHtml(s.group || '')}</div>
+                    </div>
+                    <div style="display:flex; gap:6px; flex:1; max-width:340px;">
+                        <input type="tel" id="bulk-fix-phone-${escapeHtml(s.id)}" class="search-input" value="${escapeHtml(s.parentPhone || '')}" placeholder="01012345678" style="flex:1; min-width:130px;">
+                        <button type="button" onclick="saveMissingPhoneFromBulk('${escapeHtml(s.id)}')" class="btn btn-sm" style="background:#2ed573; color:#020d1a; font-weight:800;">حفظ 💾</button>
+                    </div>
+                </div>`;
+        }).join('') : '<div style="text-align:center; padding:18px; color:#2ed573;">جميع الطلاب لديهم أرقام موبايل مصرية صحيحة! ✅</div>';
+        return;
+    }
+
+    if (sendBtn) {
+        sendBtn.style.display = 'inline-flex';
+        const validSelected = rows.filter(s => validateEgyptianPhone(s.parentPhone, { required: true }).valid && st.selectedIds.has(s.id)).length;
+        sendBtn.innerHTML = `<i class="fa-brands fa-whatsapp"></i> إرسال للمحددين (${validSelected}) 📲`;
+    }
+
+    if (!rows.length) {
+        container.innerHTML = `<div style="text-align:center; padding:18px; color:#2ed573;">${tab === 'absent' ? 'لا يوجد طلاب غائبون اليوم 🎉' : 'لا يوجد طلاب متأخرون في المصروفات 🎉'}</div>`;
+        return;
+    }
+
+    container.innerHTML = rows.map(s => {
+        const phoneRes = validateEgyptianPhone(s.parentPhone, { required: true });
+        const checked = phoneRes.valid && st.selectedIds.has(s.id);
+        return `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.12); border-radius:12px; padding:10px 12px; margin-bottom:8px;">
+                <label style="display:flex; align-items:center; gap:10px; cursor:${phoneRes.valid ? 'pointer' : 'not-allowed'}; flex:1;">
+                    <input type="checkbox" ${checked ? 'checked' : ''} ${phoneRes.valid ? '' : 'disabled'} onchange="toggleBulkPrecheckRecipient('${escapeHtml(s.id)}', this.checked)">
+                    <div>
+                        <strong style="color:#fff;">${escapeHtml(s.name)}</strong>
+                        <div style="font-size:0.78rem; color:${phoneRes.valid ? '#86efac' : '#fca5a5'};">
+                            ${escapeHtml(s.group || '')} • ${phoneRes.valid ? escapeHtml(phoneRes.normalized) : 'من غير رقم صالح (أضفه من تبويب من غير رقم)'}
+                        </div>
+                    </div>
+                </label>
+                ${!phoneRes.valid ? `<button type="button" onclick="switchBulkPrecheckTab('no-phone')" class="btn btn-sm" style="background:rgba(245,158,11,0.2); color:#fbbf24; border:1px solid rgba(245,158,11,0.4);">إضافة رقم ✏️</button>` : ''}
+            </div>`;
+    }).join('');
+}
+
+window.toggleBulkPrecheckRecipient = function(studentId, checked) {
+    const st = window._bulkPrecheckState;
+    if (!st) return;
+    if (checked) st.selectedIds.add(studentId);
+    else st.selectedIds.delete(studentId);
+    renderBulkPrecheckList();
+};
+
+window.saveMissingPhoneFromBulk = function(studentId) {
+    const inp = document.getElementById('bulk-fix-phone-' + studentId);
+    const phoneRes = validateEgyptianPhone(inp?.value || '', { required: true });
+    if (!phoneRes.valid) {
+        return markFieldInvalidAndFocus(inp, phoneRes.error);
+    }
+    const list = getTeacherStudents();
+    const stu = list.find(s => s.id === studentId);
+    if (!stu) return;
+    stu.parentPhone = phoneRes.normalized;
+    saveTeacherStudents(list);
+    renderTeacherGradebook();
+    openBulkWhatsAppPrecheckDialog(window._bulkPrecheckState?.activeTab || 'no-phone');
+};
+
+window.confirmSendSelectedBulkWhatsApp = function() {
+    const st = window._bulkPrecheckState;
+    if (!st) return;
+    const rows = st.activeTab === 'fees' ? st.feeList : st.absentList;
+    const targets = rows.filter(s => validateEgyptianPhone(s.parentPhone, { required: true }).valid && st.selectedIds.has(s.id));
+    if (!targets.length) {
+        return alert('لم يتم تحديد أي طالب برقم موبايل مصري صالح للإرسال.');
+    }
+    closeNativeDialog('bulk-wa-precheck-dialog');
+    targets.forEach((stu, idx) => {
+        const sendOne = () => {
+            if (st.activeTab === 'fees') sendSingleFeeReminderWhatsApp(stu.id);
+            else sendParentReportWhatsApp(stu.id);
+        };
+        if (idx === 0) sendOne();
+        else setTimeout(sendOne, idx * 800);
+    });
+};
+
+// --- 6. Per-Exam "Not Submitted Yet" Roster (#live-not-submitted-card) ---
+function normalizeArabicNameForCompare(name) {
+    return String(name || '')
+        .replace(/[\u064B-\u065F\u0670]/g, '')
+        .replace(/[أإآ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+}
+
+window.renderLiveNotSubmittedReport = function(explicitExamCode, explicitSubmissions) {
+    const bodyEl = document.getElementById('live-not-submitted-body');
+    const countEl = document.getElementById('live-not-submitted-count');
+    if (!bodyEl) return;
+
+    const selectEl = document.getElementById('live-results-exam-select');
+    const activeCode = explicitExamCode || (selectEl ? selectEl.value : 'all') || 'all';
+    const exams = getPublishedExams();
+
+    if (activeCode === 'all') {
+        if (countEl) countEl.innerText = 'اختر امتحاناً محدداً';
+        if (!exams.length) {
+            bodyEl.innerHTML = '<div style="color:var(--text-muted); font-size:0.86rem; text-align:center; padding:12px;">لا توجد امتحانات منشورة حتى الآن.</div>';
+            return;
+        }
+        bodyEl.innerHTML = `
+            <div style="color:#cbd5e1; font-size:0.88rem; margin-bottom:10px;">اختر امتحاناً لعرض كشف الطلاب الذين لم يسلموا بعد:</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                ${exams.map(ex => `<button type="button" onclick="selectExamForMissingReport('${escapeHtml(ex.code)}')" class="btn btn-sm" style="background:rgba(0,229,255,0.14); color:#00e5ff; border:1px solid rgba(0,229,255,0.35);">${escapeHtml(ex.topic || ex.subject)} (${escapeHtml(ex.code)})</button>`).join('')}
+            </div>`;
+        return;
+    }
+
+    const examObj = exams.find(e => e.code === activeCode || e.id === activeCode);
+    let subs = Array.isArray(explicitSubmissions) ? explicitSubmissions : [];
+    if (!subs.length) {
+        try { subs = JSON.parse(localStorage.getItem('study_exam_submissions_' + activeCode) || '[]'); } catch (e) { subs = []; }
+    }
+    const submittedNames = new Set(subs.map(s => normalizeArabicNameForCompare(s.studentName)).filter(Boolean));
+    const submittedPhones = new Set(subs.map(s => validateEgyptianPhone(s.parentPhone).normalized).filter(Boolean));
+
+    const scopeVal = document.getElementById('live-missing-scope-select')?.value || 'matching-stage';
+    const allRoster = getTeacherStudents();
+    let targetRoster = allRoster;
+    if (scopeVal === 'matching-stage' && examObj && examObj.stage) {
+        const stageMatched = allRoster.filter(s => s.stage === examObj.stage);
+        if (stageMatched.length > 0) targetRoster = stageMatched;
+    }
+
+    const missingStudents = targetRoster.filter(s => {
+        const normName = normalizeArabicNameForCompare(s.name);
+        const normPhone = validateEgyptianPhone(s.parentPhone).normalized;
+        if (normName && submittedNames.has(normName)) return false;
+        if (normPhone && submittedPhones.has(normPhone)) return false;
+        return true;
+    });
+
+    window._lastNotSubmittedReport = { examCode: activeCode, examObj, missingStudents };
+    if (countEl) countEl.innerText = missingStudents.length + ' طالب لم يسلم';
+
+    if (!allRoster.length) {
+        bodyEl.innerHTML = '<div style="color:var(--text-muted); font-size:0.86rem; text-align:center; padding:12px;">دفتر الطلاب فارغ؛ أضف طلابك للمقارنة ومعرفة من لم يسلم بعد.</div>';
+        return;
+    }
+    if (!missingStudents.length) {
+        bodyEl.innerHTML = '<div style="color:#2ed573; font-weight:700; text-align:center; padding:14px;">جميع طلاب هذه القائمة سلموا هذا الامتحان بنجاح! 🎉</div>';
+        return;
+    }
+
+    bodyEl.innerHTML = `
+        <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; text-align:right; font-size:0.88rem;">
+                <thead>
+                    <tr style="background:rgba(239,68,68,0.12); color:#fca5a5; border-bottom:1.5px solid rgba(239,68,68,0.35);">
+                        <th style="padding:9px 10px;">م</th>
+                        <th style="padding:9px 10px;">اسم الطالب</th>
+                        <th style="padding:9px 10px;">الكود</th>
+                        <th style="padding:9px 10px;">الصف والمجموعة</th>
+                        <th style="padding:9px 10px;">هاتف ولي الأمر</th>
+                        <th style="padding:9px 10px;">تذكير</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${missingStudents.map((s, idx) => {
+                        const phoneRes = validateEgyptianPhone(s.parentPhone, { required: true });
+                        return `
+                            <tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
+                                <td style="padding:8px 10px;">${idx + 1}</td>
+                                <td style="padding:8px 10px; font-weight:700; color:#fff;">${escapeHtml(s.name)}</td>
+                                <td style="padding:8px 10px; font-family:monospace; color:#fbbf24;">${escapeHtml(s.code || '---')}</td>
+                                <td style="padding:8px 10px; color:#cbd5e1;">${escapeHtml(s.stage || '')} • ${escapeHtml(s.group || '')}</td>
+                                <td style="padding:8px 10px; color:${phoneRes.valid ? '#86efac' : '#fca5a5'};">${phoneRes.valid ? escapeHtml(phoneRes.normalized) : 'من غير رقم'}</td>
+                                <td style="padding:8px 10px;">
+                                    <button type="button" onclick="sendMissingExamReminderWhatsApp('${escapeHtml(s.id)}', '${escapeHtml(activeCode)}')" class="btn btn-sm" style="background:#25d366; color:#020d1a; font-weight:800;">
+                                        <i class="fa-brands fa-whatsapp"></i> تذكير
+                                    </button>
+                                </td>
+                            </tr>`;
+                    }).join('')}
+                </tbody>
+            </table>
+        </div>`;
+};
+
+window.selectExamForMissingReport = function(examCode) {
+    const select = document.getElementById('live-results-exam-select');
+    if (select) select.value = examCode;
+    renderLiveExamSubmissions(examCode);
+};
+
+window.sendMissingExamReminderWhatsApp = function(studentId, examCode) {
+    const stu = getTeacherStudents().find(s => s.id === studentId);
+    const exam = getPublishedExams().find(e => e.code === examCode || e.id === examCode);
+    if (!stu || !exam) return;
+    const link = window.location.origin + window.location.pathname + '?exam=' + encodeURIComponent(exam.code);
+    const msg = encodeURIComponent(`السلام عليكم، تذكير للطالب (${stu.name}) بسرعة حل امتحان (${exam.subject}: ${exam.topic}) عبر كود: ${exam.code}\n${link}`);
+    const phoneRes = validateEgyptianPhone(stu.parentPhone, { required: true });
+    if (phoneRes.valid) {
+        window.open('https://api.whatsapp.com/send?phone=2' + phoneRes.normalized + '&text=' + msg, '_blank');
+    } else {
+        window.open('https://api.whatsapp.com/send?text=' + msg, '_blank');
+    }
+};
+
+window.printNotSubmittedExamReport = function() {
+    const rep = window._lastNotSubmittedReport;
+    if (!rep || !rep.examObj) return alert('اختر امتحاناً محدداً أولاً لمعاينة وطباعة كشف «لم يسلم بعد».');
+    const teacherName = formatTeacherHonorificName(localStorage.getItem('study_username') || 'معلم المادة');
+    const html = `
+        <div style="color:#0f172a; background:#fff; padding:12px;">
+            <div style="border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:12px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                <div>
+                    <h2 style="margin:0 0 4px;">كشف الطلاب «لم يسلم بعد»</h2>
+                    <div>الامتحان: <strong>${escapeHtml(rep.examObj.topic || rep.examObj.subject)}</strong> (${escapeHtml(rep.examCode)})</div>
+                </div>
+                <div style="text-align:left;">
+                    <div><strong>${escapeHtml(teacherName)}</strong></div>
+                    <div>عدد المتبقين: ${rep.missingStudents.length} طالب</div>
+                </div>
+            </div>
+            <table style="width:100%; border-collapse:collapse; font-size:0.88rem; direction:rtl;">
+                <thead>
+                    <tr style="background:#fee2e2; color:#991b1b;">
+                        <th style="padding:8px; border:1px solid #cbd5e1;">م</th>
+                        <th style="padding:8px; border:1px solid #cbd5e1;">اسم الطالب</th>
+                        <th style="padding:8px; border:1px solid #cbd5e1;">الكود</th>
+                        <th style="padding:8px; border:1px solid #cbd5e1;">الصف والمجموعة</th>
+                        <th style="padding:8px; border:1px solid #cbd5e1;">هاتف ولي الأمر</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${rep.missingStudents.length ? rep.missingStudents.map((s, i) => `
+                        <tr>
+                            <td style="padding:7px; border:1px solid #cbd5e1; text-align:center;">${i + 1}</td>
+                            <td style="padding:7px; border:1px solid #cbd5e1; font-weight:700;">${escapeHtml(s.name)}</td>
+                            <td style="padding:7px; border:1px solid #cbd5e1; text-align:center;">${escapeHtml(s.code || '---')}</td>
+                            <td style="padding:7px; border:1px solid #cbd5e1;">${escapeHtml(s.stage || '')} • ${escapeHtml(s.group || '')}</td>
+                            <td style="padding:7px; border:1px solid #cbd5e1;">${escapeHtml(s.parentPhone || 'من غير رقم')}</td>
+                        </tr>`).join('') : '<tr><td colspan="5" style="padding:14px; text-align:center;">لا يوجد طلاب متخلفون عن التسليم.</td></tr>'}
+                </tbody>
+            </table>
+        </div>`;
+    let sheet = document.getElementById('printable-not-submitted-sheet');
+    if (!sheet) {
+        sheet = document.createElement('div');
+        sheet.id = 'printable-not-submitted-sheet';
+        document.body.appendChild(sheet);
+    }
+    sheet.innerHTML = html;
+    openPrintPreviewModal({
+        title: 'معاينة كشف «لم يسلم بعد» (A4)',
+        meta: 'كود الامتحان: ' + rep.examCode + ' • متبقي: ' + rep.missingStudents.length,
+        printClass: 'printing-not-submitted-sheet',
+        html
+    });
+};
+
+// --- 7. Standalone Student Result & Full Per-Question Review Page (#student-results) ---
+const STUDENT_RESULTS_HISTORY_KEY = 'study_student_exam_results';
+
+window.getStudentResultsHistory = function() {
+    try {
+        const list = JSON.parse(localStorage.getItem(STUDENT_RESULTS_HISTORY_KEY) || '[]');
+        return Array.isArray(list) ? list : [];
+    } catch (e) {
+        return [];
+    }
+};
+
+window.saveStudentResultToHistory = function(submissionObj, exam) {
+    if (!submissionObj) return;
+    const entry = {
+        ...submissionObj,
+        teacherName: exam?.teacherName || window.currentLiveOnlineExam?.teacherName || 'معلم المادة',
+        stage: submissionObj.stage || exam?.stage || ''
+    };
+    const list = [entry, ...getStudentResultsHistory().filter(x => x && x.id !== entry.id)].slice(0, 30);
+    localStorage.setItem(STUDENT_RESULTS_HISTORY_KEY, JSON.stringify(list));
+};
+
+window.openStudentResultsHistoryPage = function(preferredId) {
+    const list = getStudentResultsHistory();
+    const targetId = preferredId || window.lastStudentSubmission?.id || (list[0] && list[0].id) || '';
+    switchPage('student-results');
+    renderStudentFullResultPage(targetId);
+};
+
+window.openStudentFullResultPage = function() {
+    const subId = window.lastStudentSubmission?.id || '';
+    if (window.lastStudentSubmission && !getStudentResultsHistory().some(x => x.id === subId)) {
+        saveStudentResultToHistory(window.lastStudentSubmission, window.currentLiveOnlineExam);
+    }
+    closeModal('student-online-exam-modal');
+    openStudentResultsHistoryPage(subId);
+};
+
+window.renderStudentFullResultPage = function(selectedId) {
+    const selectEl = document.getElementById('student-results-history-select');
+    const bodyEl = document.getElementById('student-result-page-body');
+    if (!bodyEl) return;
+
+    const list = getStudentResultsHistory();
+    if (selectEl) {
+        if (!list.length) {
+            selectEl.innerHTML = '<option value="">لا توجد نتائج امتحانات مسجلة بعد</option>';
+        } else {
+            selectEl.innerHTML = list.map(r => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.subject || '')} (${escapeHtml(r.topic || '')}) — ${r.score}/${r.total} (${r.percentage}%)</option>`).join('');
+            if (selectedId && list.some(r => r.id === selectedId)) {
+                selectEl.value = selectedId;
+            }
+        }
+    }
+
+    const active = (selectedId && list.find(r => r.id === selectedId)) || list[0] || window.lastStudentSubmission || null;
+    window._activeStudentResultRecord = active;
+    if (!active) {
+        bodyEl.innerHTML = '<div class="card" style="padding:28px; text-align:center; color:var(--text-muted);">لم تقم بحل أي اختبار إلكتروني بعد. أدخل كود الامتحان من لوحة التحكم لتظهر نتيجتك ومراجعة كل سؤال هنا.</div>';
+        return;
+    }
+
+    const answers = Array.isArray(active.answers) ? active.answers : [];
+    const letters = ['أ', 'ب', 'ج', 'د'];
+    bodyEl.innerHTML = `
+        <div class="card" style="padding:20px; margin-bottom:18px; border:1.5px solid rgba(46,213,115,0.45); background:linear-gradient(135deg, rgba(46,213,115,0.12), rgba(0,229,255,0.06));">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+                <div>
+                    <h2 style="margin:0 0 4px; color:#2ed573; font-size:1.35rem;">${escapeHtml(active.subject || '')} — ${escapeHtml(active.topic || '')}</h2>
+                    <div style="font-size:0.88rem; color:#cbd5e1;">الطالب: <strong>${escapeHtml(active.studentName || '')}</strong> • المعلم: ${escapeHtml(formatTeacherHonorificName(active.teacherName || 'معلم المادة'))}</div>
+                    <div style="font-size:0.82rem; color:var(--text-muted); margin-top:4px;">الوقت المستغرق: ${escapeHtml(active.timeTakenFormatted || '')} • التاريخ: ${escapeHtml(formatDisplayDateArabic(active.submittedAt))}</div>
+                </div>
+                <div style="text-align:center; padding:12px 20px; border-radius:14px; background:rgba(0,0,0,0.3); border:1px solid rgba(46,213,115,0.45);">
+                    <div style="font-size:2rem; font-weight:900; color:#2ed573;">${Number(active.score) || 0} / ${Number(active.total) || 0}</div>
+                    <div style="font-size:0.95rem; font-weight:700; color:#86efac;">${Number(active.percentage) || 0}%</div>
+                </div>
+            </div>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+            ${answers.map(ans => {
+                const opts = Array.isArray(ans.options) ? ans.options : [];
+                return `
+                    <div class="card" style="padding:16px; border:1.5px solid ${ans.isCorrect ? 'rgba(46,213,115,0.4)' : 'rgba(239,68,68,0.4)'};">
+                        <div style="font-weight:800; font-size:1.05rem; color:#fff; margin-bottom:8px;">
+                            ${ans.isCorrect ? '✅' : '❌'} سؤال ${Number(ans.questionNumber) || 1}: ${formatExamMathSafeHtml(ans.questionText)}
+                        </div>
+                        ${ans.imageData ? `<div class="exam-question-image-wrap"><img src="${escapeHtml(ans.imageData)}" class="exam-question-image" alt="صورة السؤال ${Number(ans.questionNumber) || 1}"></div>` : ''}
+                        ${opts.length ? `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(min(210px,100%),1fr)); gap:8px; margin:10px 0;">
+                            ${opts.map((opt, oi) => {
+                                const isC = oi === ans.correctAnswerIndex;
+                                const isS = oi === ans.studentAnswerIndex;
+                                const bg = isC ? 'rgba(46,213,115,0.16)' : (isS && !isC ? 'rgba(239,68,68,0.16)' : 'rgba(255,255,255,0.03)');
+                                const br = isC ? '#2ed573' : (isS && !isC ? '#ef4444' : 'rgba(255,255,255,0.12)');
+                                return `<div style="padding:8px 10px; border-radius:8px; background:${bg}; border:1px solid ${br}; font-size:0.88rem;">
+                                    <strong>(${letters[oi] || (oi + 1)})</strong> ${formatExamMathSafeHtml(opt)}
+                                    ${isC ? ' <span style="color:#2ed573; font-weight:800;">✓ الصحيحة</span>' : ''}
+                                    ${isS && !isC ? ' <span style="color:#fca5a5; font-weight:800;">✗ إجابتك</span>' : ''}
+                                </div>`;
+                            }).join('')}
+                        </div>` : ''}
+                        <div style="font-size:0.86rem; color:${ans.isCorrect ? '#86efac' : '#fca5a5'}; margin-top:6px;">
+                            إجابتك: ${formatExamMathSafeHtml(ans.studentAnswerText)} • الإجابة الصحيحة: ${formatExamMathSafeHtml(ans.correctAnswerText)}
+                        </div>
+                        ${ans.explanation ? `<div style="font-size:0.84rem; color:#fde68a; margin-top:6px; background:rgba(255,165,2,0.08); padding:8px 10px; border-radius:8px;">💡 التفسير: ${formatExamMathSafeHtml(ans.explanation)}</div>` : ''}
+                    </div>`;
+            }).join('')}
+        </div>`;
+};
+
+window.printStudentExamResultPage = function() {
+    const rec = window._activeStudentResultRecord || window.lastStudentSubmission;
+    if (!rec) return alert('لا توجد نتيجة امتحان محددة للطباعة.');
+    const answers = Array.isArray(rec.answers) ? rec.answers : [];
+    const html = `
+        <div style="color:#0f172a; background:#fff; padding:12px;">
+            <div style="border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:14px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                <div>
+                    <h2 style="margin:0 0 4px;">تقرير نتيجة الطالب والمراجعة النموذجية</h2>
+                    <div>${escapeHtml(rec.subject || '')} — ${escapeHtml(rec.topic || '')}</div>
+                    <div>الطالب: <strong>${escapeHtml(rec.studentName || '')}</strong></div>
+                </div>
+                <div style="text-align:left;">
+                    <div style="font-size:1.35rem; font-weight:900; color:#15803d;">${rec.score} / ${rec.total} (${rec.percentage}%)</div>
+                    <div>الوقت: ${escapeHtml(rec.timeTakenFormatted || '')}</div>
+                </div>
+            </div>
+            ${answers.map(a => `
+                <div style="border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; margin-bottom:10px; page-break-inside:avoid; break-inside:avoid;">
+                    <div style="font-weight:800; margin-bottom:4px;">${a.isCorrect ? '✓' : '✗'} س ${Number(a.questionNumber) || 1}: ${formatExamMathSafeHtml(a.questionText)}</div>
+                    ${a.imageData ? `<div class="exam-question-image-wrap"><img src="${escapeHtml(a.imageData)}" class="exam-question-image" alt="صورة السؤال"></div>` : ''}
+                    <div style="font-size:0.86rem; color:#334155;">إجابتك: ${formatExamMathSafeHtml(a.studentAnswerText)} | الصحيحة: ${formatExamMathSafeHtml(a.correctAnswerText)}</div>
+                    ${a.explanation ? `<div style="font-size:0.84rem; color:#475569; margin-top:4px;">التفسير: ${formatExamMathSafeHtml(a.explanation)}</div>` : ''}
+                </div>`).join('')}
+        </div>`;
+
+    let sheet = document.getElementById('printable-student-result-sheet');
+    if (!sheet) {
+        sheet = document.createElement('div');
+        sheet.id = 'printable-student-result-sheet';
+        document.body.appendChild(sheet);
+    }
+    sheet.innerHTML = html;
+    openPrintPreviewModal({
+        title: 'معاينة نتيجة الطالب قبل الطباعة (A4)',
+        meta: rec.studentName + ' • ' + rec.score + '/' + rec.total,
+        printClass: 'printing-student-result-sheet',
+        html
+    });
+};

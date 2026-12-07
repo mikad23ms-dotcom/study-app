@@ -340,6 +340,7 @@
                     <li data-page="exams"><div class="nav-link-stack"><span><i class="fa-solid fa-file-signature"></i> الامتحانات</span><small class="nav-sub-hint">تواريخ امتحانات المدرسة</small></div></li>
                     <li data-page="quiz"><div class="nav-link-stack"><span><i class="fa-solid fa-clipboard-question"></i> اختبر نفسك</span><small class="nav-sub-hint">أسئلة بالذكاء الاصطناعي</small></div></li>
                     <li id="nav-teacher-exam-code" onclick="openTeacherExamCodeShortcut()"><div class="nav-link-stack"><span><i class="fa-solid fa-key" style="color: #10b981;"></i> كود امتحان المستر</span><small class="nav-sub-hint">امتحان أونلاين بكود المعلم</small></div></li>
+                    <li data-page="student-results" id="nav-student-results" onclick="openStudentResultsHistoryPage(); toggleSidebar();"><div class="nav-link-stack"><span><i class="fa-solid fa-square-poll-horizontal" style="color: #2ed573;"></i> نتائج امتحاناتي</span><small class="nav-sub-hint">الدرجات ومراجعة كل سؤال</small></div></li>
                     <li data-page="gpa-calc"><i class="fa-solid fa-calculator"></i> حاسبة الـ GPA</li>
                     <div id="sidebar-milestone-host"></div>
                     <details id="sidebar-extra-drawer" class="sidebar-more-disclosure">
@@ -375,6 +376,7 @@
                 <li onclick="switchPage('teacher-dashboard'); switchTeacherTab('attendance'); toggleSidebar();"><i class="fa-solid fa-users-rectangle" style="color: #2ed573;"></i> دفتر الحضور والدرجات 📲</li>
                 <li onclick="switchPage('teacher-dashboard'); switchTeacherTab('library'); toggleSidebar();"><i class="fa-solid fa-book-bookmark" style="color: #e056fd;"></i> بنك الملازم والوزارة 📚</li>
                 <li onclick="switchPage('teacher-dashboard'); switchTeacherTab('card'); toggleSidebar();"><i class="fa-solid fa-id-card-clip" style="color: #f0932b;"></i> كارت المعلم الرقمي 🌟</li>
+                <li onclick="switchPage('teacher-dashboard'); switchTeacherTab('my-data'); toggleSidebar();"><i class="fa-solid fa-database" style="color: #00e5ff;"></i> بياناتي والأرشيف 🗂️</li>
                 <li onclick="openDataTransferModal(); toggleSidebar();" style="background: rgba(46, 213, 115, 0.08); border-radius: 8px; margin-top: 15px; cursor: pointer;"><i class="fa-solid fa-arrows-rotate" style="color: #2ed573;"></i> نسخ ونقل البيانات 📲</li>
                 <li onclick="installPwaApp(); toggleSidebar();" style="cursor: pointer; background: rgba(0, 229, 255, 0.12); border-radius: 8px; margin-top: 5px; border: 1px solid rgba(0, 229, 255, 0.3);"><i class="fa-solid fa-mobile-screen-button" style="color: #00e5ff;"></i> تثبيت التطبيق على هاتفك 📲</li>
             </ul>
@@ -485,6 +487,9 @@
                 </button>
                 <button class="teacher-tab-btn" id="ttab-card" onclick="switchTeacherTab('card', this)">
                     <i class="fa-solid fa-id-card text-orange"></i> كارت المعلم الرقمي 🌟
+                </button>
+                <button class="teacher-tab-btn" id="ttab-my-data" onclick="switchTeacherTab('my-data', this)">
+                    <i class="fa-solid fa-database text-blue"></i> بياناتي والأرشيف 🗂️
                 </button>
             </div>
 
@@ -726,17 +731,26 @@
 
                 <!-- Exam Result & Printable Preview Container -->
                 <div id="texam-result-container" style="display: none; animation: slideUpGlow 0.3s ease;">
+                    <div id="texam-draft-banner" class="no-print" style="display: none; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: rgba(245, 158, 11, 0.14); border: 1px solid rgba(245, 158, 11, 0.45); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; color: #fde68a; font-size: 0.88rem;">
+                        <span id="texam-draft-banner-text">💾 تم استرجاع مسودة آخر امتحان تم إنشاؤه تلقائياً.</span>
+                        <button type="button" onclick="clearTeacherExamDraft(true)" class="btn btn-sm" style="background: rgba(239, 68, 68, 0.2); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.45); border-radius: 8px;">
+                            <i class="fa-solid fa-trash-can"></i> مسح المسودة والبدء من جديد
+                        </button>
+                    </div>
                     <!-- Action Bar -->
                     <div class="no-print" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; background: rgba(15, 23, 42, 0.9); border: 1.5px solid #00e5ff; border-radius: 14px; padding: 12px 18px; margin-bottom: 16px;">
                         <div style="font-weight: 800; color: #00e5ff; font-size: 1.05rem;">
                             <i class="fa-solid fa-circle-check" style="color: #2ed573;"></i> تم إنشاء الامتحان بنجاح!
                         </div>
                         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                            <button type="button" id="btn-review-exam-before-publish" onclick="openExamReviewEditorDialog()" class="btn" style="background: rgba(255, 165, 2, 0.18); color: #fbbf24 !important; border: 1.5px solid #ffa502; font-weight: 800; padding: 9px 14px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-pen-to-square"></i> مراجعة وتعديل الأسئلة والصور ✏️🖼️
+                            </button>
                             <button onclick="publishOnlineStudentExam()" class="btn" style="background: linear-gradient(135deg, #10b981, #059669); color: #fff !important; font-weight: 800; padding: 9px 18px; border-radius: 10px; border: none; cursor: pointer; display: flex; align-items: center; gap: 6px; box-shadow: 0 4px 15px rgba(16, 185, 129, 0.4);">
                                 <i class="fa-solid fa-cloud-arrow-up"></i> نشر كاختبار أونلاين تفاعلي للطلاب 🚀
                             </button>
                             <button onclick="printTeacherExam()" class="btn" style="background: linear-gradient(135deg, #00e5ff, #0088ff); color: #031024 !important; font-weight: 800; padding: 9px 18px; border-radius: 10px; border: none; cursor: pointer; display: flex; align-items: center; gap: 6px;">
-                                <i class="fa-solid fa-print"></i> طباعة فورية أو حفظ PDF 🖨️
+                                <i class="fa-solid fa-eye"></i> معاينة والطباعة / حفظ PDF 🖨️
                             </button>
                             <button onclick="copyTeacherExam()" class="btn" style="background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.2); padding: 9px 14px; border-radius: 10px; cursor: pointer; display: flex; align-items: center; gap: 6px;">
                                 <i class="fa-regular fa-copy"></i> نسخ للوورد 📋
@@ -991,6 +1005,28 @@
                             </tbody>
                         </table>
                     </div>
+
+                    <!-- Not Submitted Yet Roster Card per Exam -->
+                    <div id="live-not-submitted-card" style="margin-top: 22px; background: rgba(239, 68, 68, 0.06); border: 1.5px solid rgba(239, 68, 68, 0.35); border-radius: 16px; padding: 16px 18px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid rgba(239, 68, 68, 0.2); padding-bottom: 10px; margin-bottom: 14px;">
+                            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <h4 style="margin: 0; color: #fca5a5; font-size: 1.08rem;">
+                                    <i class="fa-solid fa-user-clock"></i> كشف «لم يسلم بعد» لهذا الامتحان
+                                </h4>
+                                <span id="live-not-submitted-count" style="font-size: 0.8rem; font-weight: 800; padding: 3px 10px; border-radius: 20px; background: rgba(239, 68, 68, 0.18); color: #fca5a5;">اختر امتحاناً</span>
+                            </div>
+                            <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                                <select id="live-missing-scope-select" class="search-input" onchange="renderLiveNotSubmittedReport()" style="min-width: 170px; font-size: 0.84rem;">
+                                    <option value="matching-stage">طلاب نفس صف الامتحان</option>
+                                    <option value="all-students">كل الطلاب المسجلين بالدفتر</option>
+                                </select>
+                                <button type="button" id="btn-print-not-submitted" onclick="printNotSubmittedExamReport()" class="btn btn-sm" style="background: rgba(255,255,255,0.08); color: #fff; border: 1px solid rgba(255,255,255,0.2);">
+                                    <i class="fa-solid fa-print"></i> معاينة وطباعة الكشف
+                                </button>
+                            </div>
+                        </div>
+                        <div id="live-not-submitted-body"></div>
+                    </div>
                 </div>
             </div>
 
@@ -1023,7 +1059,7 @@
                                 <i class="fa-solid fa-file-import"></i> استيراد سريع 📋
                             </button>
                             <button onclick="addNewTeacherGroup()" class="btn" style="background: rgba(255, 165, 2, 0.15); color: #ffa502; border: 1px solid rgba(255, 165, 2, 0.4); font-weight: bold; font-size: 0.84rem; padding: 8px 12px; border-radius: 10px; cursor: pointer;">
-                                <i class="fa-solid fa-folder-plus"></i> إضافة مجموعة 📁
+                                <i class="fa-solid fa-layer-group"></i> إدارة المجموعات 📁
                             </button>
                             <button onclick="openTeacherTimerModal()" class="btn" style="background: rgba(235, 77, 75, 0.15); color: #eb4d4b; border: 1px solid rgba(235, 77, 75, 0.4); font-weight: bold; font-size: 0.84rem; padding: 8px 12px; border-radius: 10px; cursor: pointer;">
                                 <i class="fa-solid fa-stopwatch"></i> مؤقت الكويز ⏱️
@@ -1033,6 +1069,9 @@
                             </button>
                             <button onclick="exportTeacherGradebookCSV()" class="btn" style="background: rgba(46, 213, 115, 0.15); color: #2ed573; border: 1px solid rgba(46, 213, 115, 0.3); font-size: 0.84rem; padding: 8px 12px; border-radius: 10px; cursor: pointer;">
                                 <i class="fa-solid fa-file-excel"></i> إكسيل 📊
+                            </button>
+                            <button type="button" id="btn-open-bulk-wa-precheck" onclick="openBulkWhatsAppPrecheckDialog('overview')" class="btn" style="background: rgba(37, 211, 102, 0.18); color: #25d366; border: 1.5px solid #25d366; font-weight: 800; font-size: 0.84rem; padding: 8px 12px; border-radius: 10px; cursor: pointer;">
+                                <i class="fa-brands fa-whatsapp"></i> قائمة الرسائل الجماعية 📋
                             </button>
                             <button onclick="sendBulkAbsentWhatsApp()" class="btn" style="background: rgba(239, 68, 68, 0.15); color: #ef4444; border: 1px solid rgba(239, 68, 68, 0.4); font-size: 0.84rem; padding: 8px 12px; border-radius: 10px; cursor: pointer;">
                                 <i class="fa-solid fa-bell"></i> تنبيه الغائبين 📢
@@ -1272,6 +1311,51 @@
                             <i class="fa-solid fa-pen"></i> تعديل بياناتي
                         </button>
                     </div>
+                </div>
+            </div>
+
+            <!-- ============================================== -->
+            <!-- PANE 6: MY DATA & ARCHIVE (شاشة بياناتي: حذف وأرشفة) -->
+            <!-- ============================================== -->
+            <div id="teacher-pane-my-data" class="teacher-pane">
+                <div class="card hover-glow-box" style="border-radius: 18px; padding: 1.5rem; margin-bottom: 20px; border: 1.5px solid rgba(0, 229, 255, 0.35);">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-bottom: 1px solid rgba(0, 229, 255, 0.2); padding-bottom: 12px; margin-bottom: 16px;">
+                        <div>
+                            <h3 style="margin: 0; color: #00e5ff; font-size: 1.3rem; border: none; padding: 0;">
+                                <i class="fa-solid fa-database"></i> شاشة «بياناتي» — الحذف والأرشفة وإدارة السجلات
+                            </h3>
+                            <p style="margin: 4px 0 0; color: var(--text-muted); font-size: 0.86rem;">
+                                أرشف أو احذف الطلاب والامتحانات والمواعيد والمجموعات بسهولة، مع إمكانية الاستعادة من الأرشيف في أي وقت.
+                            </p>
+                        </div>
+                        <button type="button" onclick="renderTeacherMyDataPane()" class="btn btn-sm" style="background: rgba(0, 229, 255, 0.15); color: #00e5ff; border: 1px solid rgba(0, 229, 255, 0.35);">
+                            <i class="fa-solid fa-arrows-rotate"></i> تحديث القوائم
+                        </button>
+                    </div>
+
+                    <div id="mydata-category-tabs" style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px;">
+                        <button type="button" class="my-data-tab-btn active" data-mydata-tab="students" onclick="switchTeacherMyDataTab('students', this)">
+                            <i class="fa-solid fa-user-graduate"></i> الطلاب (<span id="mydata-count-students">0</span>)
+                        </button>
+                        <button type="button" class="my-data-tab-btn" data-mydata-tab="exams" onclick="switchTeacherMyDataTab('exams', this)">
+                            <i class="fa-solid fa-file-signature"></i> الامتحانات (<span id="mydata-count-exams">0</span>)
+                        </button>
+                        <button type="button" class="my-data-tab-btn" data-mydata-tab="schedule" onclick="switchTeacherMyDataTab('schedule', this)">
+                            <i class="fa-solid fa-calendar-days"></i> المواعيد (<span id="mydata-count-schedule">0</span>)
+                        </button>
+                        <button type="button" class="my-data-tab-btn" data-mydata-tab="groups" onclick="switchTeacherMyDataTab('groups', this)">
+                            <i class="fa-solid fa-layer-group"></i> المجموعات (<span id="mydata-count-groups">0</span>)
+                        </button>
+                        <button type="button" class="my-data-tab-btn" data-mydata-tab="archive" onclick="switchTeacherMyDataTab('archive', this)" style="border-color: rgba(255, 165, 2, 0.45); color: #fbbf24;">
+                            <i class="fa-solid fa-box-archive"></i> الأرشيف (<span id="mydata-count-archive">0</span>)
+                        </button>
+                    </div>
+
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 14px;">
+                        <input type="text" id="mydata-search-input" class="search-input" placeholder="ابحث داخل القسم المحدد..." oninput="renderTeacherMyDataPane()" style="flex: 1; min-width: 220px;">
+                    </div>
+
+                    <div id="mydata-list-container" style="display: flex; flex-direction: column; gap: 10px;"></div>
                 </div>
             </div>
         </section>
@@ -2517,6 +2601,33 @@
                         </button>
                     </div>
                 </div>
+            </section>
+
+            <!-- Dedicated Student Exam Result & Full Question Review Page -->
+            <section id="student-results" class="page">
+                <header class="page-header" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.14), rgba(15, 23, 42, 0.92)); border: 1.5px solid rgba(46, 213, 115, 0.35); border-radius: 14px;">
+                    <div class="page-header-text">
+                        <h1>📊 صفحة نتيجة الطالب والمراجعة النموذجية</h1>
+                        <p class="page-subtitle">اعرض درجتك الكاملة وراجع كل سؤال بصورته وإجابتك والإجابة الصحيحة والشرح العلمي.</p>
+                    </div>
+                    <div class="page-header-actions" style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <button type="button" onclick="printStudentExamResultPage()" class="btn btn-sm" style="background: rgba(0, 229, 255, 0.16); color: #00e5ff; border: 1px solid #00e5ff;">
+                            <i class="fa-solid fa-print"></i> معاينة وطباعة النتيجة A4
+                        </button>
+                        <button type="button" onclick="switchPage('dashboard')" class="btn btn-sm btn-outline">
+                            <i class="fa-solid fa-arrow-right"></i> الرئيسية
+                        </button>
+                    </div>
+                </header>
+
+                <div class="card" style="padding: 16px; margin-bottom: 16px;">
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <label for="student-results-history-select" style="font-weight: 700; color: var(--text-muted);">اختر الامتحان للمراجعة:</label>
+                        <select id="student-results-history-select" class="search-input" onchange="renderStudentFullResultPage(this.value)" style="flex: 1; min-width: 240px;"></select>
+                    </div>
+                </div>
+
+                <div id="student-result-page-body"></div>
             </section>
 
             <!-- Admin Surveillance Base Page (قاعدة المراقبة والإشراف الشاملة) -->
@@ -5188,6 +5299,91 @@
         </div>
     </div>
 
+    <!-- Pre-Publish Exam Review, Edit & Per-Question Image Dialog -->
+    <dialog id="exam-review-dialog" class="native-app-dialog" aria-labelledby="exam-review-dialog-title">
+        <div class="native-dialog-header">
+            <div>
+                <h2 id="exam-review-dialog-title" style="margin: 0; color: #00e5ff; font-size: 1.2rem;">
+                    <i class="fa-solid fa-pen-to-square"></i> مراجعة وتعديل الامتحان وإضافة الصور قبل النشر
+                </h2>
+                <p style="margin: 3px 0 0; font-size: 0.82rem; color: var(--text-muted);">
+                    عدّل الإجابة الصحيحة أو الشرح العلمي، وأرفق صورة لكل سؤال. يتم منع النشر تلقائياً عند وجود تعارض بين المفتاح والشرح.
+                </p>
+            </div>
+            <button type="button" class="native-dialog-close-btn" aria-label="إغلاق" onclick="closeNativeDialog('exam-review-dialog')">&times;</button>
+        </div>
+        <div class="native-dialog-body">
+            <div id="exam-review-contradiction-alert" role="alert" style="display: none; margin-bottom: 14px; padding: 12px 14px; border-radius: 12px; background: rgba(239, 68, 68, 0.14); border: 1.5px solid #ef4444; color: #fca5a5; font-weight: 700; font-size: 0.88rem;"></div>
+            <div id="exam-review-questions-editor"></div>
+        </div>
+        <div class="native-dialog-footer">
+            <button type="button" onclick="closeNativeDialog('exam-review-dialog')" class="btn btn-outline">إلغاء</button>
+            <button type="button" id="btn-save-exam-review-draft" onclick="saveExamReviewEdits(false)" class="btn" style="background: rgba(0, 229, 255, 0.18); color: #00e5ff; border: 1.5px solid #00e5ff;">
+                <i class="fa-solid fa-floppy-disk"></i> حفظ التعديلات على الورقة والمسودة
+            </button>
+            <button type="button" id="btn-save-and-publish-exam" onclick="saveExamReviewEdits(true)" class="btn" style="background: linear-gradient(135deg, #10b981, #059669); color: #fff; font-weight: 800;">
+                <i class="fa-solid fa-cloud-arrow-up"></i> حفظ ونشر الاختبار للطلاب 🚀
+            </button>
+        </div>
+    </dialog>
+
+    <!-- Pre-Send Bulk WhatsApp Review Dialog -->
+    <dialog id="bulk-wa-precheck-dialog" class="native-app-dialog" aria-labelledby="bulk-wa-dialog-title">
+        <div class="native-dialog-header">
+            <div>
+                <h2 id="bulk-wa-dialog-title" style="margin: 0; color: #25d366; font-size: 1.2rem;">
+                    <i class="fa-brands fa-whatsapp"></i> مراجعة قائمة المستلمين قبل الرسائل الجماعية
+                </h2>
+                <p id="bulk-wa-summary-subtitle" style="margin: 3px 0 0; font-size: 0.82rem; color: var(--text-muted);">...</p>
+            </div>
+            <button type="button" class="native-dialog-close-btn" aria-label="إغلاق" onclick="closeNativeDialog('bulk-wa-precheck-dialog')">&times;</button>
+        </div>
+        <div class="native-dialog-body">
+            <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px;">
+                <button type="button" class="bulk-precheck-tab-btn active" data-bulk-tab="absent" onclick="switchBulkPrecheckTab('absent', this)">
+                    🔴 غائب النهاردة (<span id="bulk-tab-count-absent">0</span>)
+                </button>
+                <button type="button" class="bulk-precheck-tab-btn" data-bulk-tab="fees" onclick="switchBulkPrecheckTab('fees', this)">
+                    💰 عليه فلوس (<span id="bulk-tab-count-fees">0</span>)
+                </button>
+                <button type="button" class="bulk-precheck-tab-btn" data-bulk-tab="no-phone" onclick="switchBulkPrecheckTab('no-phone', this)">
+                    📵 من غير رقم / غير صالح (<span id="bulk-tab-count-nophone">0</span>)
+                </button>
+            </div>
+            <div id="bulk-wa-precheck-list"></div>
+        </div>
+        <div class="native-dialog-footer">
+            <button type="button" onclick="closeNativeDialog('bulk-wa-precheck-dialog')" class="btn btn-outline">إغلاق</button>
+            <button type="button" id="btn-confirm-bulk-wa-send" onclick="confirmSendSelectedBulkWhatsApp()" class="btn" style="background: #25d366; color: #020d1a; font-weight: 800;">
+                <i class="fa-brands fa-whatsapp"></i> إرسال للمحددين الآن 📲
+            </button>
+        </div>
+    </dialog>
+
+    <!-- Print Preview Dialog -->
+    <dialog id="print-preview-dialog" class="native-app-dialog" aria-labelledby="print-preview-dialog-title" style="width: min(96vw, 900px);">
+        <div class="native-dialog-header">
+            <div>
+                <h2 id="print-preview-dialog-title" style="margin: 0; color: #00e5ff; font-size: 1.18rem;">
+                    <i class="fa-solid fa-eye"></i> معاينة قبل الطباعة (A4)
+                </h2>
+                <p id="print-preview-meta" style="margin: 3px 0 0; font-size: 0.82rem; color: var(--text-muted);">تحقق من الشكل النهائي للصفحة قبل طباعتها أو حفظها PDF.</p>
+            </div>
+            <button type="button" class="native-dialog-close-btn" aria-label="إغلاق" onclick="closeNativeDialog('print-preview-dialog')">&times;</button>
+        </div>
+        <div class="native-dialog-body">
+            <div id="print-preview-paper-wrap">
+                <div id="print-preview-paper"></div>
+            </div>
+        </div>
+        <div class="native-dialog-footer">
+            <button type="button" onclick="closeNativeDialog('print-preview-dialog')" class="btn btn-outline">تعديل / رجوع</button>
+            <button type="button" id="btn-confirm-print-preview" onclick="confirmExecutePrintPreview()" class="btn" style="background: linear-gradient(135deg, #00e5ff, #0088ff); color: #020d1a; font-weight: 900;">
+                <i class="fa-solid fa-print"></i> طباعة الآن / حفظ PDF 🖨️
+            </button>
+        </div>
+    </dialog>
+
     <!-- 1. Teacher Bulk Import Modal -->
     <div id="teacher-bulk-import-modal" class="modal">
         <div class="modal-content" style="max-width: 560px; padding: 22px; border-radius: 18px; background: var(--card-bg); border: 1.5px solid #00e5ff; max-height: 90vh; overflow-y: auto;">
@@ -5878,9 +6074,12 @@
 
                 <!-- Current Question Card -->
                 <div id="st-exam-question-card" style="background: rgba(255,255,255,0.03); border: 1.5px solid rgba(255,255,255,0.12); border-radius: 18px; padding: 20px; margin-bottom: 22px;">
-                    <h3 id="st-exam-question-text" style="color: #fff; font-size: 1.25rem; line-height: 1.7; margin: 0 0 18px 0; font-family: 'Tajawal', sans-serif;">
+                    <h3 id="st-exam-question-text" style="color: #fff; font-size: 1.25rem; line-height: 1.7; margin: 0 0 14px 0; font-family: 'Tajawal', sans-serif;">
                         جاري تحميل السؤال...
                     </h3>
+                    <div id="st-exam-question-image-wrap" class="exam-question-image-wrap" style="display: none; margin-bottom: 14px;">
+                        <img id="st-exam-question-image" class="exam-question-image" alt="صورة السؤال">
+                    </div>
 
                     <!-- Choices Options Container -->
                     <div id="st-exam-choices-container" style="display: flex; flex-direction: column; gap: 10px;">
@@ -5936,13 +6135,16 @@
                     <h4 style="color: #00e5ff; margin: 0 0 12px 0; font-size: 1.05rem;">
                         <i class="fa-solid fa-list-check"></i> مراجعة إجاباتك النموذجية:
                     </h4>
-                    <div id="st-result-review-list" style="display: flex; flex-direction: column; gap: 10px; max-height: 250px; overflow-y: auto; font-size: 0.88rem;">
+                    <div id="st-result-review-list" style="display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; font-size: 0.88rem;">
                         <!-- Populated dynamically -->
                     </div>
                 </div>
 
                 <!-- Action Buttons -->
                 <div style="display: flex; flex-direction: column; gap: 10px;">
+                    <button type="button" onclick="openStudentFullResultPage()" class="btn" style="background: rgba(0, 229, 255, 0.16); color: #00e5ff; border: 1.5px solid #00e5ff; font-weight: 800; font-size: 0.96rem; padding: 12px; border-radius: 12px; cursor: pointer;">
+                        <i class="fa-solid fa-up-right-from-square"></i> عرض صفحة النتيجة الكاملة والمفصلة 📄
+                    </button>
                     <button onclick="shareStudentResultWhatsApp()" class="btn" style="background: #25d366; color: #020d1a; font-weight: 900; font-size: 1.05rem; padding: 13px; border-radius: 14px; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px;">
                         <i class="fa-brands fa-whatsapp" style="font-size: 1.3rem;"></i> مشاركة نتيجتي مع بابا وماما على واتساب 📲
                     </button>
