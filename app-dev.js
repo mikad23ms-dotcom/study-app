@@ -1,6 +1,6 @@
 
 // --- App Version Single Source of Truth ---
-const APP_VERSION = '2.0.15';
+const APP_VERSION = '2.0.16';
 window.APP_VERSION = APP_VERSION;
 
 function isCompatibleStudyAppVersion(rawVer) {
@@ -9,10 +9,13 @@ function isCompatibleStudyAppVersion(rawVer) {
 }
 
 window.syncAppVersionBadges = function() {
-    ['app-version-badge', 'teacher-version-badge'].forEach(id => {
+    const verLabel = 'v' + APP_VERSION;
+    ['app-version-badge', 'teacher-version-badge', 'student-version-badge'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) el.innerText = 'v' + APP_VERSION;
+        if (el) el.innerText = verLabel;
     });
+    const onbBadge = document.getElementById('onboarding-version-badge');
+    if (onbBadge) onbBadge.innerText = 'الإصدار ' + verLabel;
 };
 
 // --- HTML Escaping Utility (XSS Defense) ---
@@ -290,10 +293,12 @@ let studyUsername = localStorage.getItem('study_username');
 let studyUserId = localStorage.getItem('study_userid');
 let studyStage = localStorage.getItem('study_stage') || '';
 let studySpecialty = localStorage.getItem('study_specialty') || '';
-let appVersion = localStorage.getItem('study_app_version') || '1.0';
-if (studyUsername && studyStage && isCompatibleStudyAppVersion(appVersion) && appVersion !== APP_VERSION) {
+let appVersion = localStorage.getItem('study_app_version') || '';
+if (studyUsername && isCompatibleStudyAppVersion(appVersion) && appVersion !== APP_VERSION) {
     appVersion = APP_VERSION;
     try { localStorage.setItem('study_app_version', APP_VERSION); } catch (e) {}
+} else if (!appVersion) {
+    appVersion = '1.0';
 }
 
 function normalizeExamCodeInput(rawCode) {
@@ -317,7 +322,8 @@ try {
     }
 } catch (e) {}
 
-if (!studyUsername || !studyStage || !isCompatibleStudyAppVersion(appVersion)) {
+const hasProfileScope = !!(studyStage || (localStorage.getItem('study_role') === 'teacher' && studySpecialty));
+if (!studyUsername || !hasProfileScope || !isCompatibleStudyAppVersion(appVersion)) {
     // If the user already has a name from the old version, pre-fill it so they don't lose it
     if(studyUsername && studyUsername !== 'طالب') {
         document.getElementById('onboard-name').value = studyUsername;
@@ -18067,40 +18073,94 @@ function saveSubmissionToLocalStorage(exam, submissionObj) {
     localStorage.setItem('study_all_exam_submissions', JSON.stringify(allSubs));
 }
 
+function formatCloudErrorArabic(err, fallbackMsg = 'تعذر الاتصال بالخادم السحابي حالياً، يرجى المحاولة مجدداً.') {
+    const rawCode = String(err?.code || '').trim().toLowerCase();
+    const rawMsg = String(err?.message || err || '').trim();
+    const combined = (rawCode + ' ' + rawMsg).toLowerCase();
+
+    if (combined.includes('auth_unavailable') || combined.includes('auth/network') || combined.includes('المصادقة السحابية')) {
+        return 'تعذر توثيق جلسة الاتصال بالخادم حالياً، يرجى التأكد من الإنترنت وإعادة المحاولة.';
+    }
+    if (combined.includes('firestore_unavailable')) {
+        return 'خدمة حفظ النتائج السحابية غير متاحة حالياً، يرجى المحاولة بعد قليل.';
+    }
+    if (combined.includes('missing_exam_id')) {
+        return 'تعذر تحديد رمز الامتحان لإرسال النتيجة.';
+    }
+    if (combined.includes('permission-denied') || combined.includes('insufficient permissions')) {
+        return 'لا توجد صلاحية كافية في قاعدة البيانات لتنفيذ هذا الإجراء حالياً.';
+    }
+    if (combined.includes('unavailable') || combined.includes('offline') || combined.includes('network') || combined.includes('failed to get document')) {
+        return 'انقطع الاتصال بالإنترنت حالياً أو تعذر الوصول للخادم، يرجى استعادة الشبكة وإعادة المحاولة.';
+    }
+    if (combined.includes('deadline-exceeded') || combined.includes('timeout') || combined.includes('مهلة')) {
+        return 'انتهت مهلة الاتصال بالخادم (10 ثوانٍ)، يرجى التحقق من سرعة الإنترنت والضغط على إعادة المحاولة.';
+    }
+    const hasArabic = /[\u0600-\u06FF]/.test(rawMsg);
+    const hasRawCodeToken = /\b[A-Z][A-Z0-9_]{3,}\b/.test(rawMsg);
+    if (hasArabic && !hasRawCodeToken) return rawMsg;
+    return fallbackMsg;
+}
+window.formatCloudErrorArabic = formatCloudErrorArabic;
+
 async function writeSubmissionToFirestore(examId, submissionObj) {
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         throw new Error('انقطع الاتصال بالإنترنت حالياً، يرجى استعادة الشبكة وإعادة المحاولة.');
     }
     if (typeof db === 'undefined' || !db) {
-        throw new Error('FIRESTORE_UNAVAILABLE');
-    }
-    const usr = await Promise.race([
-        ensureFirebaseAuth(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('انتهت مهلة التحقق من الاتصال بالسيرفر')), 5000))
-    ]);
-    if (!usr) {
-        throw new Error('تعذر الاتصال بخدمة المصادقة السحابية');
+        throw new Error('خدمة حفظ النتائج السحابية غير متاحة حالياً، يرجى إعادة المحاولة.');
     }
     const targetDocId = String(examId || submissionObj.examId || submissionObj.examCode || '').trim();
     if (!targetDocId) {
-        throw new Error('MISSING_EXAM_ID');
+        throw new Error('تعذر تحديد رمز الامتحان لإرسال النتيجة.');
     }
-    const payload = {
-        ...submissionObj,
-        cloudSynced: true,
-        submitterUid: usr.uid || ''
-    };
-    const subDocRef = db.collection('published_exams').doc(targetDocId).collection('submissions').doc(submissionObj.id);
-    await Promise.race([
-        subDocRef.set(payload),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('تعذر إتمام الإرسال إلى السحابة خلال المهلة المحددة')), 7000))
-    ]);
-    // Ensure write actually reached Firestore servers and did not resolve only from local offline queue
-    await Promise.race([
-        subDocRef.get({ source: 'server' }),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('لم يتأكد وصول النتيجة إلى الخادم السحابي بعد')), 7000))
-    ]);
-    return payload;
+
+    let timeoutHandle = null;
+    const timeoutPromise = new Promise((_, reject) => {
+        timeoutHandle = setTimeout(() => {
+            reject(new Error('انتهت مهلة الاتصال بالخادم (10 ثوانٍ)، يرجى التحقق من الإنترنت والضغط على إعادة المحاولة.'));
+        }, 10000);
+    });
+
+    const sendFlow = (async () => {
+        const usr = await Promise.race([
+            ensureFirebaseAuth(),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('تعذر توثيق جلسة الاتصال بالخادم حالياً، يرجى التأكد من الإنترنت.')), 3500))
+        ]);
+        if (!usr) {
+            throw new Error('تعذر توثيق جلسة الاتصال بالخادم حالياً، يرجى التأكد من الإنترنت.');
+        }
+        const payload = {
+            ...submissionObj,
+            cloudSynced: true,
+            submitterUid: usr.uid || ''
+        };
+        const subDocRef = db.collection('published_exams').doc(targetDocId).collection('submissions').doc(submissionObj.id);
+        try {
+            await subDocRef.set(payload);
+        } catch (setErr) {
+            const setErrCode = String(setErr?.code || '').toLowerCase();
+            if (setErrCode === 'permission-denied') {
+                const alreadySnap = await subDocRef.get({ source: 'server' }).catch(() => null);
+                if (alreadySnap && alreadySnap.exists) {
+                    return payload;
+                }
+            }
+            throw setErr;
+        }
+        // Ensure write actually reached Firestore servers and did not resolve only from local offline queue
+        const serverSnap = await subDocRef.get({ source: 'server' });
+        if (!serverSnap || !serverSnap.exists) {
+            throw new Error('لم يتأكد وصول النتيجة إلى الخادم السحابي بعد، اضغط إعادة المحاولة.');
+        }
+        return payload;
+    })();
+
+    try {
+        return await Promise.race([sendFlow, timeoutPromise]);
+    } finally {
+        if (timeoutHandle) clearTimeout(timeoutHandle);
+    }
 }
 
 function updateStudentResultSyncBanner(state, studentName, errorDetail) {
@@ -18142,7 +18202,8 @@ function updateStudentResultSyncBanner(state, studentName, errorDetail) {
             syncBox.style.color = '#fde68a';
         }
         if (syncMsg) {
-            syncMsg.innerText = '⚠️ لم يكتمل الحفظ في سجل المعلم السحابي (' + (errorDetail || 'تحقق من الاتصال بالإنترنت') + '). اضغط زر إعادة المحاولة أدناه.';
+            const friendlyDetail = formatCloudErrorArabic(errorDetail, 'تحقق من الاتصال بالإنترنت');
+            syncMsg.innerText = '⚠️ لم يكتمل الحفظ في سجل المعلم السحابي (' + friendlyDetail + '). اضغط زر إعادة المحاولة أدناه.';
         }
         if (retryBtn) {
             retryBtn.style.display = 'inline-flex';
@@ -18164,7 +18225,7 @@ window.retryStudentExamCloudSubmit = async function() {
         updateStudentResultSyncBanner('synced', sub.studentName);
         launchCanvasConfetti();
     } catch (err) {
-        updateStudentResultSyncBanner('error', sub.studentName, err?.message || 'خطأ في الاتصال');
+        updateStudentResultSyncBanner('error', sub.studentName, formatCloudErrorArabic(err));
     }
 };
 
@@ -18330,7 +18391,7 @@ window.submitStudentOnlineExam = async function() {
             launchCanvasConfetti();
         } catch (err) {
             console.error('Firestore submission write error:', err);
-            updateStudentResultSyncBanner('error', session.name, err?.message || 'تعذر الاتصال بالسحابة');
+            updateStudentResultSyncBanner('error', session.name, formatCloudErrorArabic(err));
         }
     } finally {
         window._isSubmittingOnlineExam = false;
@@ -18444,15 +18505,17 @@ window.deletePublishedExamFromCloudAndUi = async function(examId, { skipConfirm 
                 return false;
             }
             const examRef = db.collection('published_exams').doc(cleanId);
-            const subsSnap = await examRef.collection('submissions').get({ source: 'server' });
+            const subsSnap = await Promise.race([
+                examRef.collection('submissions').get({ source: 'server' }),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('انتهت مهلة جلب تسليمات الامتحان من السحابة')), 9000))
+            ]);
             for (const subDoc of subsSnap.docs) {
                 await deleteDoc(subDoc.ref);
             }
             await deleteDoc(examRef);
         } catch (err) {
             console.error('Cloud exam deletion failed:', err);
-            const code = err?.code || err?.message || 'error';
-            alert('تعذر حذف الامتحان أو تسليماته من السحابة (' + code + ')، لذلك لم يتم مسحه من الشاشة. تأكد من صلاحية قواعد Firestore والاتصال بالإنترنت.');
+            alert('تعذر حذف الامتحان أو تسليماته من السحابة (' + formatCloudErrorArabic(err) + ')، لذلك لم يتم مسحه من الشاشة. تأكد من صلاحية قواعد Firestore والاتصال بالإنترنت.');
             return false;
         }
     }
